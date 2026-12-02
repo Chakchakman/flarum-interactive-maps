@@ -1,0 +1,72 @@
+name: Populated forum upgrade
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/populated-upgrade.yml'
+      - 'tests/upgrade/**'
+      - 'tests/browser/upgrade-rehearsal.cjs'
+      - 'tests/browser/helpers.js'
+      - 'tests/browser/package*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Upgrade an existing Flarum database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: temporary-ci-only
+          MARIADB_DATABASE: maps_upgrade_ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: suite
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: subject
+          ref: 494b41d8ee49da50d72486b961bb8053f7d6d400
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          extensions: mbstring, xml, dom, curl, gd, pdo_mysql, zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check rehearsal files and install Chromium
+        working-directory: suite/tests/browser
+        run: |
+          bash -n ../upgrade/rehearse.sh
+          node --check upgrade-rehearsal.cjs
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Install the accepted source on Flarum 2.0.2
+        env:
+          DB_CONTAINER: ${{ job.services.mysql.id }}
+        run: bash suite/tests/upgrade/rehearse.sh install
+      - name: Create the legacy post, move its token and restore a backup to a second database
+        env:
+          DB_CONTAINER: ${{ job.services.mysql.id }}
+        run: bash suite/tests/upgrade/rehearse.sh backup
+      - name: Apply the single approved migration twice and compare existing rows
+        env:
+          DB_CONTAINER: ${{ job.services.mysql.id }}
+        run: bash suite/tests/upgrade/rehearse.sh upgrade
+      - name: Reopen the same post as the player and post a formatted reply
+        env:
+          DB_CONTAINER: ${{ job.services.mysql.id }}
+        run: bash suite/tests/upgrade/rehearse.sh verify
