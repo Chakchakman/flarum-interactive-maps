@@ -1,10 +1,49 @@
 # Обновление стенда: отображение, изображения карт и фишек
 
-**Проверяемая пара:** `e917eaa` → [`5172ff5`](https://github.com/Chakchakman/flarum-interactive-maps/commit/5172ff58d8dc1c2697e633cfdcdaeadd77a2d411). В целевой сборке функции отображения и загрузки те же, что в 494b41d; исправлены три зависимости сборки. [PR #19](https://github.com/Chakchakman/flarum-interactive-maps/pull/19) содержит исправление, [PR #18](https://github.com/Chakchakman/flarum-interactive-maps/pull/18) — репетицию обновления и установщик. Это запись о проверках на отдельном форуме. Состояние конкретного Windows-стенда определяет локальный HEAD.
+**Целевая сборка — [5172ff5](https://github.com/Chakchakman/flarum-interactive-maps/commit/5172ff58d8dc1c2697e633cfdcdaeadd77a2d411).** Исправлены три зависимости инструментов сборки JavaScript. Код игры и миграции совпадают с 494b41d. [Исправление сборки — PR #19](https://github.com/Chakchakman/flarum-interactive-maps/pull/19); [репетиция на заполненном форуме — PR #18](https://github.com/Chakchakman/flarum-interactive-maps/pull/18).
 
-Из корня лаборатории сначала выполните только `git -C extension rev-parse HEAD`. Установщик предназначен **только** для `e917eaae890be4695868ae2852f0c4f71ceb394f`. При другом HEAD остановитесь на этом выводе; не переключайте ветку вручную. Если HEAD совпал, сохраните черновики и приостановите записи. Нужна свежая проверенная копия SQL, файлов и расширения. Если после старой копии форумом пользовались или это неизвестно, сделайте [новую копию](#резервная-копия-до-установки).
+Сначала посмотрите текущий `git -C extension rev-parse --short HEAD` в корне лаборатории:
 
-Обе колонки представления в `chak_map_embeds` согласованы 2026-11-07. Новых миграций нет. В ноябрьском preflight на этом стенде уже были Intervention Image 3.11.10 и лимиты PHP CLI 64M/64M/512M. Текущие шаги: [установка](#установка-после-полученного-разрешения), затем [проверка загрузки и буфера](QA-token-images-clipboard.md).
+| Ваш HEAD | Действие |
+| --- | --- |
+| **494b41d** (подтверждён владельцем 2 декабря) | [Обновить только сборку](#только-сборка-для-494b41d). Миграции не запускаются. |
+| **e917eaa** | [Согласованная установка с точечной миграцией](#установка-после-полученного-разрешения). |
+| **5172ff5** | Вы уже на целевом исходнике; проверьте форум в браузере. |
+| Другая версия | Сообщите SHA. Не переключайте ветку ради совпадения с таблицей. |
+
+Оба режима используют собственную свежую копию текущего исходника, SQL и файлов. Если после старой копии форумом пользовались или это неизвестно, сначала сделайте [новую копию](#резервная-копия-до-установки). В ноябрьском preflight на этом стенде уже были Intervention Image 3.11.10 и лимиты PHP CLI 64M/64M/512M.
+
+## Только сборка для 494b41d
+
+Для вашей установки уже есть исходники отображения и загрузки изображений. В этом режиме скрипт запускает проверку состояния таблицы и журнала **на чтение**, сохраняет допустимые локальные js/dist в stash, переключается на 5172ff5, выполняет npm ci/audit/check, очищает кеш и перезапускает app. Команд Composer и применения миграций нет. Если схема не готова, обновление останавливается до переключения Git. В этом случае пришлите последнюю строку, не выбирайте другой режим.
+
+Из папки лаборатории: сохраните черновики, приостановите записи и сделайте [резервную копию](#резервная-копия-до-установки) **с 494b41d**. Ноябрьская копия e917eaa не подходит. Затем выполните блок и укажите путь к новой копии. Источник двух файлов зафиксирован на [b071164](https://github.com/Chakchakman/flarum-interactive-maps/commit/b071164e0c36568895f120b6e2bfa534f96f354b); оба файла проверяются по SHA-256 до запуска.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $mapsBackup = Read-Host 'Путь к свежей копии стенда с 494b41d'
+    if ([string]::IsNullOrWhiteSpace($mapsBackup)) { throw 'Не указана свежая копия.' }
+    $mapsTools = Join-Path (Get-Location).Path '_tools\build-b071164'
+    New-Item -ItemType Directory -Path $mapsTools -Force | Out-Null
+    $mapsSource = 'https://raw.githubusercontent.com/Chakchakman/flarum-interactive-maps/b071164e0c36568895f120b6e2bfa534f96f354b/scripts/'
+    $mapsExpected = @{
+        'Upgrade-EmbedUploadLab.ps1' = '6be6d3d584b7494fe612d643156d0a1d258397994e4f51232c393a02bc3fc25a'
+        'Check-EmbedSchema.php' = '64744514dc3a14e6dd7b3c00fcc0028e83837d7607de7fe9a4b81ffdee86df51'
+    }
+    foreach ($mapsName in $mapsExpected.Keys) {
+        $mapsFile = Join-Path $mapsTools $mapsName
+        Invoke-WebRequest -UseBasicParsing -Uri ($mapsSource + $mapsName) -OutFile $mapsFile
+        if ((Get-FileHash -LiteralPath $mapsFile -Algorithm SHA256).Hash -ne $mapsExpected[$mapsName]) { throw "Checksum mismatch: $mapsName" }
+    }
+    $mapsInstaller = Join-Path $mapsTools 'Upgrade-EmbedUploadLab.ps1'
+    Unblock-File -LiteralPath $mapsInstaller
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $mapsInstaller -LabPath (Get-Location).Path -BackupPath $mapsBackup -BuildOnly
+    if ($LASTEXITCODE -ne 0) { throw 'Build-only update stopped. Send the last step/error only.' }
+}
+```
+
+После `Upgrade complete` обновите страницу через Ctrl+F5. Проверьте первый пост и панель BB-кодов, отправьте тестовый ответ, затем откройте прежнюю карту под игроком. Положение карты в посте, флажок сворачивания и клетка своей фишки должны сохраниться. Механизм вложений уже установлен; привязывать карту повторно не нужно.
 
 ## Безопасная предварительная проверка
 
