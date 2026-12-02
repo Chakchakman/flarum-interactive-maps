@@ -7,6 +7,7 @@ on:
       - 'tests/upgrade/**'
       - 'tests/browser/upgrade-rehearsal.cjs'
       - 'scripts/Upgrade-EmbedUploadLab.ps1'
+      - 'scripts/Check-EmbedSchema.php'
       - 'tests/browser/helpers.js'
       - 'tests/browser/package*.json'
   workflow_dispatch:
@@ -16,7 +17,13 @@ permissions:
 
 jobs:
   upgrade:
-    name: Upgrade an existing Flarum database
+    name: Populated forum (${{ matrix.route }})
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [presentation, build-only]
+    env:
+      UPGRADE_ROUTE: ${{ matrix.route }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -50,7 +57,7 @@ jobs:
       - name: Check rehearsal files and install Chromium
         working-directory: suite/tests/browser
         run: |
-          sha256sum ../../scripts/Upgrade-EmbedUploadLab.ps1
+          sha256sum ../../scripts/{Upgrade-EmbedUploadLab.ps1,Check-EmbedSchema.php}
           bash -n ../upgrade/rehearse.sh
           node --check upgrade-rehearsal.cjs
           npm ci
@@ -63,7 +70,7 @@ jobs:
         env:
           DB_CONTAINER: ${{ job.services.mysql.id }}
         run: bash suite/tests/upgrade/rehearse.sh backup
-      - name: Apply the single approved migration twice and compare existing rows
+      - name: Update the chosen source, enforce migration policy and compare existing rows
         env:
           DB_CONTAINER: ${{ job.services.mysql.id }}
         run: bash suite/tests/upgrade/rehearse.sh upgrade

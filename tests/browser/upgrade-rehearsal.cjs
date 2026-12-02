@@ -5,6 +5,7 @@ const { chromium, expect } = require('@playwright/test');
 const { login, api, discussion, openPicker, savedPost, createMap, mapImage } = require('./helpers');
 
 const baseURL = 'http://127.0.0.1:8888';
+const buildOnly = process.env.UPGRADE_ROUTE === 'build-only';
 const player = 'upgradeplayer';
 const password = 'Rehearsal-only-player-9821';
 const mapTitle = 'Карта до обновления';
@@ -22,7 +23,19 @@ async function seed(page) {
   await modal.locator('#chak-map-search').fill(String(mapId));
   await modal.getByRole('button', { name: 'Прикрепить карту #' + mapId, exact: true }).click();
   await expect(target.post.locator('.ChakMapEmbed')).toContainText(mapTitle);
+  if (buildOnly) {
+    await api(page, 'PATCH', 'chak-map-embeds/' + target.id,
+      { displayPosition: 'above', startsCollapsed: true }, 200, 'chak-map-embeds');
+  }
   return { postId: target.id, pathname: new URL(target.url).pathname, mapId, tokenId: token.data.id };
+}
+
+async function openSavedLayout(post, board) {
+  const show = board.getByRole('button', { name: 'Показать карту', exact: true });
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  expect(await post.evaluate(node => Boolean(node.querySelector('.ChakMapEmbed').compareDocumentPosition(
+    node.querySelector('.Post-body')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await show.click();
 }
 
 async function readAsPlayer(page, ids, before) {
@@ -32,12 +45,14 @@ async function readAsPlayer(page, ids, before) {
   await expect(post.locator('.Post-body b, .Post-body strong')).toHaveText('Original smoke post');
   const board = post.locator('.ChakMapEmbed');
   const token = board.getByAltText(tokenName, { exact: true });
+  if (buildOnly) await openSavedLayout(post, board);
   await expect(token).toHaveClass(/is-mine/);
   if (before) {
     await api(page, 'POST', 'chak-map-embeds/' + ids.postId + '/tokens/' + ids.tokenId + '/move',
       { x: 0.375, y: 0.625 }, 200, 'chak-tokens');
     await page.reload();
-  } else {
+    if (buildOnly) await openSavedLayout(post, board);
+  } else if (!buildOnly) {
     await expect(board.getByRole('button', { name: 'Свернуть карту', exact: true })).toHaveAttribute('aria-expanded', 'true');
     expect(await post.evaluate(node => Boolean(node.querySelector('.Post-body').compareDocumentPosition(
       node.querySelector('.ChakMapEmbed')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
@@ -64,7 +79,9 @@ async function postReply(page, ids) {
   const replyId = (await saved.json()).data.id;
   await page.reload();
   await expect(savedPost(page, replyId).locator('.Post-body b, .Post-body strong')).toHaveText('Reply after upgrade');
-  await expect(savedPost(page, ids.postId).getByAltText(tokenName, { exact: true })).toBeVisible();
+  const original = savedPost(page, ids.postId);
+  if (buildOnly) await openSavedLayout(original, original.locator('.ChakMapEmbed'));
+  await expect(original.getByAltText(tokenName, { exact: true })).toBeVisible();
 }
 
 async function main() {

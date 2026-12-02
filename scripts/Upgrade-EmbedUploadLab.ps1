@@ -1,13 +1,14 @@
 #Requires -Version 5.1
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Presentation')]
 param(
     [string]$LabPath = (Get-Location).Path,
     [Parameter(Mandatory = $true)][string]$BackupPath,
-    [switch]$ApprovedEmbedMigration
+    [Parameter(ParameterSetName = 'Presentation')][switch]$ApprovedEmbedMigration,
+    [Parameter(Mandatory = $true, ParameterSetName = 'BuildOnly')][switch]$BuildOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-if (-not $ApprovedEmbedMigration) { throw 'Explicit owner approval of the embed-presentation migration is required.' }
+if (-not $BuildOnly -and -not $ApprovedEmbedMigration) { throw 'Explicit owner approval of the embed-presentation migration is required.' }
 function Invoke-UpgradeNative {
     param([string]$Executable, [string[]]$Arguments)
     & $Executable @Arguments
@@ -15,13 +16,15 @@ function Invoke-UpgradeNative {
 }
 $target = '5172ff58d8dc1c2697e633cfdcdaeadd77a2d411'
 $baseline = 'e917eaae890be4695868ae2852f0c4f71ceb394f'
+$buildBaseline = '494b41d8ee49da50d72486b961bb8053f7d6d400'
+$expectedHead = if ($BuildOnly) { $buildBaseline } else { $baseline }
 $lab = (Resolve-Path -LiteralPath $LabPath).Path
 if (-not [IO.Path]::IsPathRooted($BackupPath)) { $BackupPath = Join-Path $lab $BackupPath }
 $backup = (Resolve-Path -LiteralPath $BackupPath).Path
 foreach ($name in @('BACKUP-COMPLETE.txt', 'HEAD.txt', 'checksums.json')) {
     if (-not (Test-Path -LiteralPath (Join-Path $backup $name) -PathType Leaf)) { throw "Backup is missing $name." }
 }
-if ([IO.File]::ReadAllText((Join-Path $backup 'HEAD.txt')).Trim() -ne $baseline) { throw 'Backup HEAD does not match the reviewed baseline.' }
+if ([IO.File]::ReadAllText((Join-Path $backup 'HEAD.txt')).Trim() -ne $expectedHead) { throw 'Backup HEAD does not match the reviewed baseline.' }
 $manifest = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $backup 'checksums.json')))
 if ($manifest.Count -ne 3 -or (($manifest.Name | Sort-Object) -join ',') -ne 'database.sql,extension.tgz,storage.tgz') {
     throw 'Unexpected backup manifest.'
@@ -39,12 +42,20 @@ try {
     $services = @(Invoke-UpgradeNative 'docker' ($dc + @('ps', '--status', 'running', '--services')))
     if ($services -notcontains 'app' -or $services -notcontains 'db') { throw 'Both app and db must be running.' }
     $head = (Invoke-UpgradeNative 'git' @('-C', 'extension', 'rev-parse', 'HEAD')) -join ''
-    if ($head -ne $baseline) { throw 'Checkout is no longer the reviewed e917eaa baseline. Report its state before retrying.' }
+    if ($head -ne $expectedHead) { throw "Checkout does not match the reviewed source for the selected mode ($expectedHead)." }
     $branch = (Invoke-UpgradeNative 'git' @('-C', 'extension', 'branch', '--show-current')) -join ''
     if ($branch -eq 'main' -or $branch -like 'backup/*') { throw 'Do not run the upgrade from a protected branch.' }
     $changes = @(Invoke-UpgradeNative 'git' @('-C', 'extension', 'status', '--porcelain=v1', '--untracked-files=all'))
     foreach ($change in $changes) {
         if ($change -notmatch '^ M js/dist/(forum|admin)\.js(\.map)?$') { throw 'Unexpected local changes. Stop; nothing was stashed or switched.' }
+    }
+    if ($BuildOnly) {
+        $probe = Join-Path $PSScriptRoot 'Check-EmbedSchema.php'
+        $probeArgs = $dc + @('exec', '-T', '-w', '/var/www/flarum', 'app', 'php')
+        $result = @([IO.File]::ReadAllText($probe) | & docker @probeArgs)
+        if ($LASTEXITCODE -ne 0 -or $result -notcontains 'EMBED_SCHEMA_READY') {
+            throw 'Existing presentation schema not confirmed. Source and database unchanged; stop here.'
+        }
     }
     Invoke-UpgradeNative 'git' @('-C', 'extension', 'fetch', 'origin', 'fix/build-tools-audit-december')
     $resolved = (Invoke-UpgradeNative 'git' @('-C', 'extension', 'rev-parse', '--verify', ($target + '^{commit}'))) -join ''
@@ -63,9 +74,11 @@ try {
     Invoke-UpgradeNative 'docker' ($dc + @('run', '--rm', '-T', 'node', 'npm', 'ci'))
     Invoke-UpgradeNative 'docker' ($dc + @('run', '--rm', '-T', 'node', 'npm', 'audit'))
     Invoke-UpgradeNative 'docker' ($dc + @('run', '--rm', '-T', 'node', 'npm', 'run', 'check'))
-    Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum/packages/map-correct', 'app', 'composer', 'validate', '--strict', '--no-check-publish'))
-    Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum', 'app', 'composer', 'dump-autoload', '--no-scripts'))
-    Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum', 'app', 'php', 'packages/map-correct/scripts/Migrate-EmbedPresentation.php', '--approved-after-backup'))
+    if (-not $BuildOnly) {
+        Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum/packages/map-correct', 'app', 'composer', 'validate', '--strict', '--no-check-publish'))
+        Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum', 'app', 'composer', 'dump-autoload', '--no-scripts'))
+        Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum', 'app', 'php', 'packages/map-correct/scripts/Migrate-EmbedPresentation.php', '--approved-after-backup'))
+    }
     Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum', 'app', 'php', 'flarum', 'cache:clear'))
     Invoke-UpgradeNative 'docker' ($dc + @('restart', 'app'))
     $ready = $false
