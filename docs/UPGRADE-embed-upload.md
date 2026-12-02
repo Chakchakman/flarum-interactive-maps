@@ -1,18 +1,10 @@
 # Обновление стенда: отображение, изображения карт и фишек
 
-Целевой исходный код: **494b41d8ee49da50d72486b961bb8053f7d6d400**,
-`feature/local-token-images`, включая отображение и загрузку фона из предыдущей
-f950993. Оба CI успешны: [Extension40604488681](https://github.com/Chakchakman/flarum-interactive-maps/actions/runs/40604488681) (29s) и
-[runtime40604488627](https://github.com/Chakchakman/flarum-interactive-maps/actions/runs/40604488627) (10m36s).
-Владелец явно разрешил schema upgrade 2026-11-07; установка и ручная приёмка ещё ожидаются.
-Более поздняя документация не меняет целевой SHA исходников.
+**Проверяемая пара:** `e917eaa` → [`5172ff5`](https://github.com/Chakchakman/flarum-interactive-maps/commit/5172ff58d8dc1c2697e633cfdcdaeadd77a2d411). В целевой сборке функции отображения и загрузки те же, что в 494b41d; исправлены три зависимости сборки. [PR #19](https://github.com/Chakchakman/flarum-interactive-maps/pull/19) содержит исправление, [PR #18](https://github.com/Chakchakman/flarum-interactive-maps/pull/18) — репетицию обновления и установщик. Это запись о проверках на отдельном форуме. Состояние конкретного Windows-стенда определяет локальный HEAD.
 
-Предварительная проверка владельца от 2026-10-28: Intervention Image 3.11.10,
-PHP CLI 64M/64M/512M. Обновлять Intervention для этого стенда не требуется.
-Повторный preflight владельца 2026-11-06 подтвердил те же версии/лимиты, e917eaa
-и только generated JS edits; app/db работают, БД healthy. Повторять этот preflight
-сейчас не требуется. Разрешение на presentation schema получено 2026-11-07. Token/clipboard не добавляют
-собственной миграции. [Дополнительная QA](QA-token-images-clipboard.md).
+Из корня лаборатории сначала выполните только `git -C extension rev-parse HEAD`. Установщик предназначен **только** для `e917eaae890be4695868ae2852f0c4f71ceb394f`. При другом HEAD остановитесь на этом выводе; не переключайте ветку вручную. Если HEAD совпал, сохраните черновики и приостановите записи. Нужна свежая проверенная копия SQL, файлов и расширения. Если после старой копии форумом пользовались или это неизвестно, сделайте [новую копию](#резервная-копия-до-установки).
+
+Обе колонки представления в `chak_map_embeds` согласованы 2026-11-07. Новых миграций нет. В ноябрьском preflight на этом стенде уже были Intervention Image 3.11.10 и лимиты PHP CLI 64M/64M/512M. Текущие шаги: [установка](#установка-после-полученного-разрешения), затем [проверка загрузки и буфера](QA-token-images-clipboard.md).
 
 ## Безопасная предварительная проверка
 
@@ -122,9 +114,8 @@ DB-контейнера из MARIADB_ROOT_PASSWORD или MYSQL_ROOT_PASSWORD; �
 Helper проверен на **7f4c8c0366745f0754d18de6185f1a2e0f87da80**:
 [Extension CI42285448808](https://github.com/Chakchakman/flarum-interactive-maps/actions/runs/42285448808)
 успешен (32s), включая Windows PowerShell5.1 orchestration и7 failure paths.
-Это версия вспомогательного скрипта; целевой код расширения остаётся494b41d.
-SQL/storage commands дополнительно проверены на синтетическом облачном форуме;
-Windows с реальным Docker владельца — следующий фактический запуск.
+Это версия только вспомогательного скрипта резервирования; актуальная пара исходников указана в начале документа.
+SQL/storage commands дополнительно проверены на синтетическом форуме; результат ноябрьского запуска владельца приведён ниже.
 
 Из папки лаборатории с docker-compose.yml:
 
@@ -173,7 +164,7 @@ helper фактически подтверждён. До установки не
 3. Сохранить generated dist в stash после проверенной копии. Fetch ветки,
    проверить существование точного SHA и создать отдельную test-ветку из него.
    При любой ошибке остановиться, не выполнять дальнейшие шаги вручную вслепую.
-4. Проверить зависимости, выполнить npm ci и npm run check, затем regenerate
+4. Проверить зависимости, выполнить npm ci, npm audit и npm run check, затем обновить
    Composer autoload. Не коммитить локально пересобранные assets в backup/main.
 5. После подтверждённой копии и разрешения выполнить из Flarum root только
    точечный helper `php packages/map-correct/scripts/Migrate-EmbedPresentation.php
@@ -185,47 +176,28 @@ helper фактически подтверждён. До установки не
 
 ## Установка после полученного разрешения
 
-Согласование получено 2026-11-07; backup/preflight подтверждены.
-Точный helper **3ec8a0a2cb4fd8c825a277016fb9b3f6d89ef925**, fix/lab-approved-upgrade,
-[CI42334792387](https://github.com/Chakchakman/flarum-interactive-maps/actions/runs/42334792387) — Success30s,
-включая Windows PowerShell5.1 success/11 failure guards, прежние backup/lab tests,
-68 JS/build/PHP/npm audit. Helper version не меняет целевой код расширения494b41d.
-Native Git stash/switch/source pin дополнительно проверены в отдельной синтетической
-копии репозитория; прежняя baseline branch сохранена, stash содержит изменённые
-файлы. Windows+реальный Docker upgrade владельца ещё не выполнялся.
-
-Сохранить pause записей на время установки. Если после копии возобновлялись
-записи — сначала Backup-Lab заново и заменить BackupPath; повторного разрешения
-той же миграции не нужно. Выполнить из папки лаборатории:
+Исходник расширения: [5172ff5](https://github.com/Chakchakman/flarum-interactive-maps/commit/5172ff58d8dc1c2697e633cfdcdaeadd77a2d411). Точный [установщик e5bf4bc](https://github.com/Chakchakman/flarum-interactive-maps/blob/e5bf4bcf3e68b932b97c9bc6cf345d2a9e2b7ca8/scripts/Upgrade-EmbedUploadLab.ps1) проверяет исходный HEAD и содержимое выбранной резервной копии до переключения. Выполнять из каталога лаборатории с `docker-compose.yml`, только если предварительные условия выше соблюдены. Введите **путь к своей** свежей копии; путь к ноябрьской копии не подставляется автоматически.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
+    $mapsBackupPath = Read-Host 'Путь к свежей копии, созданной Backup-Lab'
+    if ([string]::IsNullOrWhiteSpace($mapsBackupPath)) { throw 'Не указана свежая копия.' }
     New-Item -ItemType Directory -Path .\_tools -Force | Out-Null
-    $mapsUpgradeScript = Join-Path (Get-Location).Path '_tools\Upgrade-EmbedUploadLab-3ec8a0a.ps1'
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Chakchakman/flarum-interactive-maps/3ec8a0a2cb4fd8c825a277016fb9b3f6d89ef925/scripts/Upgrade-EmbedUploadLab.ps1' -OutFile $mapsUpgradeScript
-    if ((Get-FileHash -LiteralPath $mapsUpgradeScript -Algorithm SHA256).Hash -ne '6a4dd6a6542fb5cfa64f76581b7f1a97f9a7ad2a169773294015dc5b871edecf') {
+    $mapsUpgradeScript = Join-Path (Get-Location).Path '_tools\Upgrade-EmbedUploadLab-e5bf4bc.ps1'
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Chakchakman/flarum-interactive-maps/e5bf4bcf3e68b932b97c9bc6cf345d2a9e2b7ca8/scripts/Upgrade-EmbedUploadLab.ps1' -OutFile $mapsUpgradeScript
+    if ((Get-FileHash -LiteralPath $mapsUpgradeScript -Algorithm SHA256).Hash -ne '43cc48d36f9295352f73ae37aae549c8bf1327fff038389af69775c4388b4d9e') {
         throw 'Installer checksum mismatch. Stop here.'
     }
     Unblock-File -LiteralPath $mapsUpgradeScript
-    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $mapsUpgradeScript -LabPath (Get-Location).Path -BackupPath '_backups\maps-backup-20261106-231128-4247d5f2' -ApprovedEmbedMigration
-    if ($LASTEXITCODE -ne 0) { throw 'Upgrade stopped. Send the last step/error; do not reset or restore SQL.' }
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $mapsUpgradeScript -LabPath (Get-Location).Path -BackupPath $mapsBackupPath -ApprovedEmbedMigration
+    if ($LASTEXITCODE -ne 0) { throw 'Upgrade stopped. Send the last step/error only.' }
 }
 ```
 
-Script проверяет три hashes/размеры backup и marker/HEAD, sourcee917eaa,
-защищённые ветки и только ожидаемые unstaged dist. Fetch/source resolution до
-stash; stash SHA сохраняется в backup/UPGRADE-STASH.txt. Новый test branch,
-npm ci/check, Composer validate и dump-autoload --no-scripts предшествуют
-только reviewed Migrate-EmbedPresentation helper. После cache/restart app и
-HTTP200 создаётся UPGRADE-COMPLETE.txt. Глобальные миграции/SQL restore не вызываются.
+Установщик фиксирует исходные файлы сборки в stash при необходимости, переключается на точный коммит, проверяет зависимости и запускает сборку. Только затем применяется точечная миграция; маркер `UPGRADE-COMPLETE.txt` появится после очистки кеша, перезапуска app и HTTP 200. При сбое пришлите последний шаг и сообщение ошибки. Повторять установку после частичного выполнения, восстанавливать SQL или применять stash поверх нового состояния без разбора не нужно.
 
-При ошибке остановиться и прислать последний шаг/текст, не повторять с reset,
-restore или старым stash поверх новой сборки. Скрипт не делает автоматический
-rollback. Не запускать заново после частичной установки без разбора состояния.
-После успеха Ctrl+F5 во всех профилях, обычный форум/BBCode и QA presentation,
-background/token uploads/clipboard, два аккаунта с проверкой прав и sync.
-Успех CLI/HTTP200 не заменяет эту ручную приёмку.
+После успеха нажмите Ctrl+F5. Сначала откройте обычную тему, проверьте панель форматирования и отправьте тестовый ответ. Затем под игроком откройте прежний пост с картой: она должна остаться под текстом, быть раскрытой, а фишка — на прежней клетке. Загрузку фона/фишки и новые настройки отображения проверяйте на отдельном тестовом сообщении.
 
 ## Сохранность файлов и откат
 
