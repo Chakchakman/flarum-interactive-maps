@@ -21,11 +21,11 @@ function git {
         return 'test/release-hardening-e917eaa'
     }
     if ($args -contains 'stash') { $global:upgradeTestStashed = $true; return }
-    if ($args -contains 'switch') { $global:upgradeTestHead = '494b41d8ee49da50d72486b961bb8053f7d6d400'; return }
+    if ($args -contains 'switch') { $global:upgradeTestHead = '5172ff58d8dc1c2697e633cfdcdaeadd77a2d411'; return }
     if ($args -contains 'refs/stash') { return ('a' * 40) }
     if ($args -contains '--verify') {
         if ($global:upgradeTestMode -eq 'target') { return ('f' * 40) }
-        return '494b41d8ee49da50d72486b961bb8053f7d6d400'
+        return '5172ff58d8dc1c2697e633cfdcdaeadd77a2d411'
     }
     if ($args -contains 'HEAD') { return $global:upgradeTestHead }
 }
@@ -41,7 +41,7 @@ try {
     $tokens = $null; $errors = $null
     [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors) | Out-Null
     if ($errors.Count) { throw ($errors | Out-String) }
-    $modes = @('success', 'approval', 'backuphash', 'localchanges', 'protected', 'target', 'npm ci', 'npm run check', 'composer dump-autoload --no-scripts', '--approved-after-backup', 'php flarum cache:clear', 'restart app')
+    $modes = @('success', 'approval', 'backuphash', 'localchanges', 'protected', 'target', 'npm ci', 'npm audit', 'npm run check', 'composer dump-autoload --no-scripts', '--approved-after-backup', 'php flarum cache:clear', 'restart app')
     foreach ($mode in $modes) {
         $lab = Join-Path $fixture ([guid]::NewGuid().ToString('N'))
         $backup = Join-Path $lab '_backups/reviewed'
@@ -70,7 +70,8 @@ try {
             if ($migration.Count -ne 1) { throw 'Exactly one scoped migration invocation required.' }
             $calls = $global:upgradeTestCalls -join "`n"
             if ($calls -match '(?m)^git -C extension (reset|clean|push)(?: |$)|php flarum migrate|(?m)^docker .* down(?: |$)') { throw 'Unexpected destructive/global operation.' }
-            if ($calls.IndexOf('npm run check') -ge $calls.IndexOf('Migrate-EmbedPresentation.php') -or
+            if ($calls.IndexOf('npm audit') -lt 0 -or $calls.IndexOf('npm audit') -ge $calls.IndexOf('npm run check') -or
+                $calls.IndexOf('npm run check') -ge $calls.IndexOf('Migrate-EmbedPresentation.php') -or
                 $calls.IndexOf('composer dump-autoload --no-scripts') -ge $calls.IndexOf('Migrate-EmbedPresentation.php') -or
                 $calls.IndexOf('Migrate-EmbedPresentation.php') -ge $calls.IndexOf('php flarum cache:clear')) { throw 'Wrong upgrade ordering.' }
         } else {
@@ -83,7 +84,7 @@ try {
         if ((Get-Content -Raw (Join-Path $lab 'extension/preserved.txt')).Trim() -ne 'untouched source') { throw 'Fixture source was changed.' }
     }
     $global:LASTEXITCODE = 0
-    Write-Host 'Approved upgrade success, scoped migration ordering and eleven failure guards passed.'
+    Write-Host 'Approved upgrade success, scoped migration ordering and twelve failure guards passed.'
 }
 finally {
     Remove-Item -LiteralPath $fixture -Recurse -Force

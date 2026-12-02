@@ -5,8 +5,15 @@ set -euo pipefail
 forum="$RUNNER_TEMP/upgrade-forum"
 subject="$GITHUB_WORKSPACE/subject"
 suite="$GITHUB_WORKSPACE/suite"
-old=e917eaae890be4695868ae2852f0c4f71ceb394f
-target=494b41d8ee49da50d72486b961bb8053f7d6d400
+# Rehearse the same immutable source/destination pair as the Windows installer.
+installer_pin() {
+  local value
+  value=$(awk -v key="$1" '$1 == ("$" key) && $2 == "=" { print $3 }' "$suite/scripts/Upgrade-EmbedUploadLab.ps1" | tr -d "'\r")
+  [[ "$value" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid installer pin: $1" >&2; return 1; }
+  printf '%s\n' "$value"
+}
+old=$(installer_pin baseline)
+target=$(installer_pin target)
 database=maps_upgrade_ci
 copy=maps_upgrade_restore_ci
 migration=2026_10_27_000005_add_embed_presentation
@@ -33,6 +40,7 @@ presentation_columns() {
 build_subject() (
   cd "$subject/js"
   npm ci
+  if [[ "$(git -C "$subject" rev-parse HEAD)" == "$target" ]]; then npm audit; fi
   npm run build
 )
 forum_browser() (

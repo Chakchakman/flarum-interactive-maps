@@ -13,7 +13,7 @@ function Invoke-UpgradeNative {
     & $Executable @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Executable failed (exit $LASTEXITCODE). Stop and report this step; do not reset data." }
 }
-$target = '494b41d8ee49da50d72486b961bb8053f7d6d400'
+$target = '5172ff58d8dc1c2697e633cfdcdaeadd77a2d411'
 $baseline = 'e917eaae890be4695868ae2852f0c4f71ceb394f'
 $lab = (Resolve-Path -LiteralPath $LabPath).Path
 if (-not [IO.Path]::IsPathRooted($BackupPath)) { $BackupPath = Join-Path $lab $BackupPath }
@@ -46,7 +46,7 @@ try {
     foreach ($change in $changes) {
         if ($change -notmatch '^ M js/dist/(forum|admin)\.js(\.map)?$') { throw 'Unexpected local changes. Stop; nothing was stashed or switched.' }
     }
-    Invoke-UpgradeNative 'git' @('-C', 'extension', 'fetch', 'origin', 'feature/local-token-images')
+    Invoke-UpgradeNative 'git' @('-C', 'extension', 'fetch', 'origin', 'fix/build-tools-audit-december')
     $resolved = (Invoke-UpgradeNative 'git' @('-C', 'extension', 'rev-parse', '--verify', ($target + '^{commit}'))) -join ''
     if ($resolved -ne $target) { throw 'The tested source commit is unavailable.' }
     if ($changes.Count -gt 0) {
@@ -55,12 +55,13 @@ try {
         [IO.File]::WriteAllText((Join-Path $backup 'UPGRADE-STASH.txt'), $stash + "`n")
     }
     if (@(Invoke-UpgradeNative 'git' @('-C', 'extension', 'status', '--porcelain=v1', '--untracked-files=all')).Count -ne 0) { throw 'Checkout did not become clean. Stop here.' }
-    $testBranch = 'test/embed-upload-494b41d-' + (Get-Date -Format yyyyMMdd-HHmmss) + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6)
+    $testBranch = 'test/embed-upload-' + $target.Substring(0, 7) + '-' + (Get-Date -Format yyyyMMdd-HHmmss) + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6)
     Invoke-UpgradeNative 'git' @('-C', 'extension', 'switch', '-c', $testBranch, $target)
     $installed = (Invoke-UpgradeNative 'git' @('-C', 'extension', 'rev-parse', 'HEAD')) -join ''
     if ($installed -ne $target) { throw 'Unexpected source after checkout.' }
 
     Invoke-UpgradeNative 'docker' ($dc + @('run', '--rm', '-T', 'node', 'npm', 'ci'))
+    Invoke-UpgradeNative 'docker' ($dc + @('run', '--rm', '-T', 'node', 'npm', 'audit'))
     Invoke-UpgradeNative 'docker' ($dc + @('run', '--rm', '-T', 'node', 'npm', 'run', 'check'))
     Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum/packages/map-correct', 'app', 'composer', 'validate', '--strict', '--no-check-publish'))
     Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum', 'app', 'composer', 'dump-autoload', '--no-scripts'))

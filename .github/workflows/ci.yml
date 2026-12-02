@@ -64,7 +64,14 @@ jobs:
       - run: npm ci
       - run: npm run check
       - name: Audit locked build dependencies
+        id: build_audit
         run: npm audit
+      - name: Show compatible lockfile fixes when the audit fails
+        if: failure() && steps.build_audit.outcome == 'failure'
+        run: |
+          # Diagnostic on the disposable runner. The preceding audit still fails the job.
+          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+          git diff --no-ext-diff -- package-lock.json
 
       - name: Package test build with fresh assets
         working-directory: .

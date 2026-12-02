@@ -6,6 +6,7 @@ on:
       - '.github/workflows/populated-upgrade.yml'
       - 'tests/upgrade/**'
       - 'tests/browser/upgrade-rehearsal.cjs'
+      - 'scripts/Upgrade-EmbedUploadLab.ps1'
       - 'tests/browser/helpers.js'
       - 'tests/browser/package*.json'
   workflow_dispatch:
@@ -36,7 +37,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: subject
-          ref: 494b41d8ee49da50d72486b961bb8053f7d6d400
           fetch-depth: 0
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -50,6 +50,7 @@ jobs:
       - name: Check rehearsal files and install Chromium
         working-directory: suite/tests/browser
         run: |
+          sha256sum ../../scripts/Upgrade-EmbedUploadLab.ps1
           bash -n ../upgrade/rehearse.sh
           node --check upgrade-rehearsal.cjs
           npm ci
