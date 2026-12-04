@@ -33,10 +33,19 @@ async function formattedReply(page, url) {
   await page.reload();
   const body = savedPost(page, id).locator('.Post-body');
   await expect(body.locator('b, strong')).toHaveText('Archive reply');
-  expect(await page.evaluate(() => typeof window.XSLTProcessor)).toBe('function');
-  expect([...fallback]).toEqual(expect.arrayContaining([
-    '/assets/xslt-polyfill/xslt-polyfill.min.js', '/assets/xslt-polyfill/dist/xslt-wasm.js',
-  ]));
+  // The minified bundle in 2.0.2 embeds WASM. A separate engine request
+  // need not occur. Prove the fallback was loaded AND can transform XML.
+  expect(fallback.has('/assets/xslt-polyfill/xslt-polyfill.min.js')).toBe(true);
+  expect(await page.evaluate(() => {
+    const parse = xml => new DOMParser().parseFromString(xml, 'application/xml');
+    const processor = new XSLTProcessor();
+    processor.importStylesheet(parse('<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">' +
+      '<xsl:template match="/"><verified><xsl:value-of select="input"/></verified></xsl:template></xsl:stylesheet>'));
+    return processor.transformToDocument(parse('<input>ok</input>')).querySelector('verified')?.textContent;
+  })).toBe('ok');
+  const engine = await page.request.get('/assets/xslt-polyfill/dist/xslt-wasm.js');
+  expect(engine.status()).toBe(200);
+  expect(engine.headers()['content-type']).toMatch(/javascript/);
   console.log('Stock XSLT fallback loaded. First post, Bold button and persisted reply verified.');
   return id;
 }
