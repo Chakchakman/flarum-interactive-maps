@@ -51,6 +51,8 @@ jobs:
     needs: php-lint
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    outputs:
+      archive_sha256: ${{ steps.pack.outputs.digest }}
     defaults:
       run:
         working-directory: js
@@ -74,6 +76,7 @@ jobs:
           git diff --no-ext-diff -- package-lock.json
 
       - name: Package test build with fresh assets
+        id: pack
         working-directory: .
         run: |
           set -euo pipefail
@@ -85,6 +88,8 @@ jobs:
           cp -R js/dist/. "$staging/js/dist/"
           git rev-parse HEAD > "$staging/BUILD-COMMIT.txt"
           tar -czf "$RUNNER_TEMP/interactive-maps-test-build.tar.gz" -C "$staging" .
+          digest=$(sha256sum "$RUNNER_TEMP/interactive-maps-test-build.tar.gz" | cut -d ' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Upload test build
         uses: actions/upload-artifact@v4
         with:
@@ -92,6 +97,72 @@ jobs:
           path: ${{ runner.temp }}/interactive-maps-test-build.tar.gz
           if-no-files-found: error
           retention-days: 14
+
+  installed-archive:
+    name: Install the uploaded archive on Flarum with Tags
+    needs: javascript-build
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      mysql:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: archive-ci-only
+          MARIADB_DATABASE: maps_archive_ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      # No checkout or webpack build here. Only consume this run's artifact.
+      - uses: actions/download-artifact@v4
+        with:
+          name: interactive-maps-test-build-${{ github.sha }}
+      - name: Verify archive and commit before installation
+        env:
+          ARCHIVE_SHA256: ${{ needs.javascript-build.outputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$ARCHIVE_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          echo "$ARCHIVE_SHA256  interactive-maps-test-build.tar.gz" | sha256sum --check
+          python3 - <<'PY'
+          import tarfile
+          from pathlib import PurePosixPath
+          with tarfile.open('interactive-maps-test-build.tar.gz') as archive:
+              seen = set()
+              for entry in archive:
+                  path = PurePosixPath(entry.name)
+                  if (path in seen or path.is_absolute() or not (entry.isfile() or entry.isdir())
+                      or set(path.parts) & {'..', '.git', 'node_modules', '.env'}):
+                      raise SystemExit('Invalid archive member')
+                  seen.add(path)
+              archive.extractall('package', filter='data')
+          PY
+          [[ "$(cat package/BUILD-COMMIT.txt)" == "$GITHUB_SHA" ]]
+          echo "Commit $GITHUB_SHA, archive SHA-256 $ARCHIVE_SHA256"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          extensions: mbstring, xml, dom, curl, gd, pdo_mysql, zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install without a source symlink or rebuilding assets
+        run: bash package/tests/archive/install.sh
+      - name: Exercise editor, map permissions and tag restrictions
+        working-directory: package/tests/browser
+        run: |
+          set -euo pipefail
+          npm ci
+          npx playwright install --with-deps chromium
+          php -S 127.0.0.1:8888 -t "$RUNNER_TEMP/packaged-forum/public" >"$RUNNER_TEMP/archive-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 --max-time 30 http://127.0.0.1:8888/ >/dev/null
+          kill -0 "$server"
+          node installed-archive.cjs
 
   lab-script:
     name: Windows lab script checks

@@ -78,4 +78,13 @@ async function rasterFile(page, mime = 'image/png', width = 800, height = 600) {
   return { name: mime === 'image/png' ? 'device-map.png' : 'device-map.jpg', mimeType: mime, buffer: Buffer.from(encoded, 'base64') };
 }
 
-module.exports = { rasterFile, login, api, savedPost, discussion, openPicker, mapImage, createMap };
+async function createWithImage(page, route, fields, mime) {
+  const result = await page.request.post('/api/' + route, {
+    headers: { 'X-CSRF-Token': await page.evaluate(() => app.session.csrfToken) },
+    multipart: { ...fields, image: await rasterFile(page, mime) },
+  });
+  expect(result.status(), route).toBe(201);
+  return (await result.json()).data.id;
+}
+
+module.exports = { rasterFile, login, api, savedPost, discussion, openPicker, mapImage, createMap, createWithImage };

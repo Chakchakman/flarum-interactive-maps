@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { chromium, expect } = require('@playwright/test');
-const { login, api, discussion, openPicker, savedPost, createMap, mapImage, rasterFile } = require('./helpers');
+const { login, api, discussion, openPicker, savedPost, createMap, mapImage, createWithImage } = require('./helpers');
 
 const baseURL = 'http://127.0.0.1:8888';
 const buildOnly = process.env.UPGRADE_ROUTE === 'build-only';
@@ -13,15 +13,6 @@ const mapTitle = 'Карта до обновления';
 const tokenName = 'Фишка до обновления';
 const marker = id => `[interactive-map id=${id}]`;
 const bold = post => post.locator('.Post-body b, .Post-body strong');
-
-async function upload(page, route, fields, mime) {
-  const result = await page.request.post('/api/' + route, {
-    headers: { 'X-CSRF-Token': await page.evaluate(() => app.session.csrfToken) },
-    multipart: { ...fields, image: await rasterFile(page, mime) },
-  });
-  expect(result.status(), route).toBe(201);
-  return (await result.json()).data.id;
-}
 
 async function imageDigest(page, url, mime) {
   expect(new URL(url, baseURL).origin).toBe(baseURL);
@@ -41,12 +32,12 @@ async function seed(page) {
   const postId = await postReply(page, '[b]Original map post[/b]');
   // 494b41d supports private uploads. e917eaa uses the legacy URL fields.
   const mapId = buildOnly
-    ? await upload(page, 'chak-maps', { title: mapTitle }, 'image/png')
+    ? await createWithImage(page, 'chak-maps', { title: mapTitle }, 'image/png')
     : await createMap(page, mapTitle);
   const route = 'chak-maps/' + mapId + '/tokens';
   const fields = { name: tokenName, ownerUsername: player };
   const tokenId = buildOnly
-    ? await upload(page, route, fields, 'image/jpeg')
+    ? await createWithImage(page, route, fields, 'image/jpeg')
     : (await api(page, 'POST', route, { ...fields, imageUrl: '/smoke-map.svg' }, 201, 'chak-tokens')).data.id;
   const target = savedPost(page, postId);
   const modal = await openPicker(target, page);
