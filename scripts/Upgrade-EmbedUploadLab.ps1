@@ -24,6 +24,9 @@ $backup = (Resolve-Path -LiteralPath $BackupPath).Path
 foreach ($name in @('BACKUP-COMPLETE.txt', 'HEAD.txt', 'checksums.json')) {
     if (-not (Test-Path -LiteralPath (Join-Path $backup $name) -PathType Leaf)) { throw "Backup is missing $name." }
 }
+foreach ($name in @('UPGRADE-STASH.txt', 'UPGRADE-COMPLETE.txt')) {
+    if (Test-Path -LiteralPath (Join-Path $backup $name)) { throw "Backup already contains $name. Inspect the previous run before continuing." }
+}
 if ([IO.File]::ReadAllText((Join-Path $backup 'HEAD.txt')).Trim() -ne $expectedHead) { throw 'Backup HEAD does not match the reviewed baseline.' }
 $manifest = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $backup 'checksums.json')))
 if ($manifest.Count -ne 3 -or (($manifest.Name | Sort-Object) -join ',') -ne 'database.sql,extension.tgz,storage.tgz') {
@@ -42,7 +45,7 @@ try {
     $services = @(Invoke-UpgradeNative 'docker' ($dc + @('ps', '--status', 'running', '--services')))
     if ($services -notcontains 'app' -or $services -notcontains 'db') { throw 'Both app and db must be running.' }
     $head = (Invoke-UpgradeNative 'git' @('-C', 'extension', 'rev-parse', 'HEAD')) -join ''
-    if ($head -ne $expectedHead) { throw "Checkout does not match the reviewed source for the selected mode ($expectedHead)." }
+    if ($head -ne $expectedHead) { throw "Unexpected HEAD $head. Expected $expectedHead. No switch performed." }
     $branch = (Invoke-UpgradeNative 'git' @('-C', 'extension', 'branch', '--show-current')) -join ''
     if ($branch -eq 'main' -or $branch -like 'backup/*') { throw 'Do not run the upgrade from a protected branch.' }
     $changes = @(Invoke-UpgradeNative 'git' @('-C', 'extension', 'status', '--porcelain=v1', '--untracked-files=all'))
@@ -81,14 +84,30 @@ try {
     }
     Invoke-UpgradeNative 'docker' ($dc + @('exec', '-T', '-w', '/var/www/flarum', 'app', 'php', 'flarum', 'cache:clear'))
     Invoke-UpgradeNative 'docker' ($dc + @('restart', 'app'))
+    # A cold Flarum page took 21-23 s on the lab. Allow one full response
+    # while still retrying early connection refusals during container startup.
     $ready = $false
-    for ($attempt = 0; $attempt -lt 15; $attempt++) {
+    $lastResult = 'no response'
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
         try {
-            if ((Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:8080/' -TimeoutSec 5).StatusCode -eq 200) { $ready = $true; break }
-        } catch { }
-        Start-Sleep -Seconds 2
+            $status = (Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:8080/' -TimeoutSec 30).StatusCode
+            if ($status -eq 200) { $ready = $true; break }
+            $lastResult = "HTTP $status"
+        } catch {
+            # Never print the server's response body or headers.
+            $failure = $_.Exception
+            $lastResult = $failure.GetType().Name
+            if ($failure -is [System.Net.WebException]) { $lastResult = [string]$failure.Status }
+            if ($failure.PSObject.Properties['Response'] -and $failure.Response -and $failure.Response.PSObject.Properties['StatusCode']) {
+                $lastResult = 'HTTP ' + [int]$failure.Response.StatusCode
+            }
+        }
+        Write-Host "Readiness check $attempt/5 returned $lastResult."
+        if ($attempt -lt 5) { Start-Sleep -Seconds 7 }
     }
-    if (-not $ready) { throw 'App did not return HTTP 200 after restart. Report this error; do not restore SQL automatically.' }
+    if (-not $ready) {
+        throw "App did not return HTTP 200 after restart ($lastResult). Source is already $target on $testBranch. Check app and http://localhost:8080/ separately. Do not rerun the installer or restore SQL."
+    }
     [IO.File]::WriteAllText((Join-Path $backup 'UPGRADE-COMPLETE.txt'), "Source: $target`nBranch: $testBranch`nHTTP 200; owner browser acceptance pending.`n")
     Write-Host "Upgrade complete. Source: $target"
     Write-Host "Test branch: $testBranch"

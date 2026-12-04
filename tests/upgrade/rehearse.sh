@@ -83,12 +83,17 @@ JSON
     php flarum install --file="$RUNNER_TEMP/upgrade-install.json"
     php flarum cache:clear
     [[ "$(presentation_columns "$database")" == "$old_columns" ]]
+    # Windows streams the helper into PHP stdin via Docker, outside the checkout.
     if [[ "$UPGRADE_ROUTE" == build-only ]]; then
-      php "$suite/scripts/Check-EmbedSchema.php"
+      php < "$suite/scripts/Check-EmbedSchema.php" | grep -Fx 'EMBED_SCHEMA_READY'
     else
       # The build-only preflight must refuse the earlier, unprepared schema.
-      if php "$suite/scripts/Check-EmbedSchema.php" 2>"$RUNNER_TEMP/schema-probe.log"; then exit 1; fi
-      grep -Fq 'Presentation schema not ready' "$RUNNER_TEMP/schema-probe.log"
+      result=0
+      php < "$suite/scripts/Check-EmbedSchema.php" 2>"$RUNNER_TEMP/schema-probe.log" || result=$?
+      [[ "$result" == 2 ]]
+      for reason in 'missing chak_map_embeds.display_position' 'missing chak_map_embeds.starts_collapsed' 'missing embed-presentation migration record'; do
+        grep -Fq "$reason" "$RUNNER_TEMP/schema-probe.log"
+      done
     fi
     ;;
   backup)
