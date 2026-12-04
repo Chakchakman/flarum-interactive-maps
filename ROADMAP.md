@@ -3,13 +3,13 @@
 Status: working plan, agreed 2026-10-20. Versions are milestones, not release dates.
 **Rule:** no release is tagged until its acceptance checks pass on Flarum 2.x. No schema migrations without a database backup.
 
-## Current priorities — 2026-12-02
+## Current priorities — 2026-12-04
 
 The owner passed the supplied Alpha.7 picker/composer/owner-search, presentation and player-permission checks on code `28bff5e`. Grid schema upgrade completed after a fresh backup. Automatic baseline: 43 JS tests, 14 browser scenarios and PHP/CI checks on `ca60b9e`; explicit GM grants, core private/hidden scopes, custom extension scopers and multiple embeds passed automatically. This is lab acceptance of the named scenarios, not release/merge authorization.
 
 | Order | Work | Completion evidence |
 | --- | --- | --- |
-| 1 | Accept the build with attachment presentation and image uploads | Target `5172ff5` in [draft PR #19](https://github.com/Chakchakman/flarum-interactive-maps/pull/19): 68 JS tests and 34 browser scenarios passed. [Populated-forum rehearsal](https://github.com/Chakchakman/flarum-interactive-maps/actions/runs/46908588500/job/143557476141) passed for `494b41d → 5172ff5`. The Windows lab now runs `5172ff5` after a verified backup from `494b41d`. The player verified the first post, formatting, a saved reply, zoom and persisted token movement. Staff attachment, presentation and detach checks on a separate post are pending. |
+| 1 | Accept the build with attachment presentation and image uploads | Target `5172ff5` in [draft PR #19](https://github.com/Chakchakman/flarum-interactive-maps/pull/19): 68 JS tests and 34 browser scenarios passed. [Populated-forum rehearsal](https://github.com/Chakchakman/flarum-interactive-maps/actions/runs/46908588500/job/143557476141) passed for `494b41d → 5172ff5`. The December 2 lab log records `5172ff5` after a verified backup from `494b41d`. [Check the actual HEAD before any local action](docs/UPGRADE-embed-upload.md). The player verified the first post, formatting, a saved reply, zoom and persisted token movement. [Two-account CI](https://github.com/Chakchakman/flarum-interactive-maps/pull/20) passed all four layouts and detach on a separate reply, preserving the original link and private uploads. Staff menu and upload checks on the owner’s lab are pending. |
 | 2 | Finish v0.3 release review | e917eaa owner checks completed (forum, conflicts, ownership, background/network recovery); new-feature manual acceptance, artifact/install and actual privacy integration review remain; owner decides release/merge |
 | 3 | Agree remaining v0.3 scope | Presence remains provisional; synchronization/conflicts are already implemented and owner-tested |
 | 4 | Later milestones | v0.4 measurement/markers; v0.5 editor/layers (local background upload pulled forward); v0.6 fog of war; v0.7 sessions |
@@ -19,6 +19,8 @@ The owner passed the supplied Alpha.7 picker/composer/owner-search, presentation
 Zoom/pan were pulled forward and are implemented in both contexts; do not schedule their initial implementation again. Token circles, user avatars, owner autocomplete and grid styles are implemented and owner-tested, not future features. The 2026-10-27 owner instruction authorizes the first focused v0.3 synchronization step, below; it does not authorize release/merge.
 
 Release preparation checklist: [RELEASE-CHECKLIST](docs/RELEASE-CHECKLIST.md). Owner authorized progress toward the final release and a performance audit on 2026-10-27. `feature/sync-performance` (`acabf2c`) eliminates redundant scoped reads and idle redraws without schema or UX changes. Cumulative `fix/build-dependency-audit` source `e917eaa` includes this optimization and fast-uri 3.1.9: 61 JS / 23 browser, PHP/Windows and npm/Composer audits passed, both CI workflows succeeded. Owner accepted e917eaa; [commands and QA](docs/QA-v0.3-performance.md). Acceptance of later presentation/upload features is separate. New milestones remain separately reviewable; final release/merge approval and owner acceptance still apply.
+
+The sections below retain the scope and status recorded at earlier milestones. Use the current priorities and project log for installation decisions.
 
 ## Historical stage 1 — Reliability of the first public release
 

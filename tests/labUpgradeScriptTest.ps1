@@ -39,13 +39,48 @@ function docker {
     }
     if ($args -contains 'ps') { return @('app', 'db') }
 }
-function Invoke-WebRequest { return [pscustomobject]@{ StatusCode = 200 } }
+function Start-Sleep { param([int]$Seconds) $global:upgradeTestSleeps++ }
+function Invoke-WebRequest {
+    param([switch]$UseBasicParsing, [string]$Uri, [int]$TimeoutSec)
+    $global:upgradeTestRequests++
+    if ($Uri -ne 'http://localhost:8080/' -or -not $UseBasicParsing) { throw 'Unexpected readiness request.' }
+    if ($global:upgradeTestMode -eq 'build-http-failure') { return [pscustomobject]@{ StatusCode = 503 } }
+    if ($global:upgradeTestMode -eq 'build-success') {
+        if ($global:upgradeTestRequests -eq 1) { throw [Net.WebException]::new('Starting', [Net.WebExceptionStatus]::ConnectFailure) }
+        if ($global:upgradeTestRequests -ne 2 -or $TimeoutSec -ne 30) { throw 'Unexpected retry or timeout.' }
+        # Exercise the real Windows HTTP client against a cold response on an
+        # ephemeral loopback port. Never connect to a developer's port 8080.
+        $server = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+        $worker = [PowerShell]::Create()
+        try {
+            $server.Start()
+            $null = $worker.AddScript({
+                param($server)
+                $client = $server.AcceptTcpClient()
+                try {
+                    $stream = $client.GetStream()
+                    $stream.ReadTimeout = 5000
+                    $reader = [IO.StreamReader]::new($stream)
+                    while ($reader.ReadLine()) { }
+                    [Threading.Thread]::Sleep(23000)
+                    $response = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Length: 2`r`nConnection: close`r`n`r`nOK")
+                    $stream.Write($response, 0, $response.Length)
+                } finally { $client.Close() }
+            }).AddArgument($server)
+            $pending = $worker.BeginInvoke()
+            $response = Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri ("http://127.0.0.1:" + $server.LocalEndpoint.Port + '/') -UseBasicParsing -TimeoutSec $TimeoutSec
+            $null = $worker.EndInvoke($pending)
+            return $response
+        } finally { $server.Stop(); $worker.Dispose() }
+    }
+    return [pscustomobject]@{ StatusCode = 200 }
+}
 try {
     $script = Join-Path $PSScriptRoot '../scripts/Upgrade-EmbedUploadLab.ps1'
     $tokens = $null; $errors = $null
     [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors) | Out-Null
     if ($errors.Count) { throw ($errors | Out-String) }
-    $modes = @('success', 'build-success', 'build-schema', 'build-wrong-head', 'approval', 'backuphash', 'localchanges', 'protected', 'target', 'npm ci', 'npm audit', 'npm run check', 'composer dump-autoload --no-scripts', '--approved-after-backup', 'php flarum cache:clear', 'restart app')
+    $modes = @('success', 'build-success', 'build-http-failure', 'build-used-backup', 'build-schema', 'build-wrong-head', 'approval', 'backuphash', 'localchanges', 'protected', 'target', 'npm ci', 'npm audit', 'npm run check', 'composer dump-autoload --no-scripts', '--approved-after-backup', 'php flarum cache:clear', 'restart app')
     foreach ($mode in $modes) {
         $buildMode = $mode -like 'build-*'
         $start = if ($buildMode) { '494b41d8ee49da50d72486b961bb8053f7d6d400' } else { 'e917eaae890be4695868ae2852f0c4f71ceb394f' }
@@ -63,6 +98,8 @@ try {
         }
         [IO.File]::WriteAllText((Join-Path $backup 'checksums.json'), (ConvertTo-Json -InputObject @($files)))
         if ($mode -eq 'backuphash') { Add-Content (Join-Path $backup 'database.sql') 'changed after backup' }
+        if ($mode -eq 'build-used-backup') { Set-Content (Join-Path $backup 'UPGRADE-STASH.txt') 'preserved' }
+        $global:upgradeTestRequests = 0; $global:upgradeTestSleeps = 0
         $global:upgradeTestMode = $mode; $global:upgradeTestCalls = @(); $global:upgradeTestStashed = $false
         $global:upgradeTestHead = if ($mode -eq 'build-wrong-head') { 'e917eaae890be4695868ae2852f0c4f71ceb394f' } else { $start }
         $global:upgradeTestFailSuffix = $(if ($buildMode -or $mode -in @('success', 'approval', 'backuphash', 'localchanges', 'protected', 'target')) { '' } else { $mode })
@@ -70,7 +107,18 @@ try {
         try {
             if ($buildMode) { & $script -LabPath $lab -BackupPath '_backups/reviewed' -BuildOnly }
             else { & $script -LabPath $lab -BackupPath '_backups/reviewed' -ApprovedEmbedMigration:($mode -ne 'approval') }
-        } catch { $caught = $true; if ($mode -in @('success','build-success')) { throw } }
+        } catch {
+            $caught = $true
+            if ($mode -in @('success','build-success')) { throw }
+            if ($mode -eq 'build-http-failure' -and $_.Exception.Message -notmatch 'HTTP 503.*already 5172ff5') { throw }
+        }
+        $expectedRequests = switch ($mode) { 'success' {1} 'build-success' {2} 'build-http-failure' {5} default {0} }
+        if ($global:upgradeTestRequests -ne $expectedRequests -or $global:upgradeTestSleeps -ne [Math]::Max(0, $expectedRequests - 1)) { throw "Wrong HTTP retry count: $mode" }
+        if ($mode -eq 'build-used-backup' -and ($global:upgradeTestCalls.Count -ne 0 -or
+            (Get-Content (Join-Path $backup 'UPGRADE-STASH.txt')) -ne 'preserved')) { throw 'Reused a previous installation backup.' }
+        if ($mode -eq 'build-http-failure' -and (-not $global:upgradeTestCalls[-1].EndsWith('restart app') -or
+            $global:upgradeTestHead -ne '5172ff58d8dc1c2697e633cfdcdaeadd77a2d411' -or
+            -not (Test-Path (Join-Path $backup 'UPGRADE-STASH.txt')))) { throw 'Unexpected recovery after HTTP failure.' }
         if ($mode -in @('success','build-success')) {
             if (-not (Test-Path (Join-Path $backup 'UPGRADE-COMPLETE.txt'))) { throw 'Missing completion marker.' }
             if (-not (Test-Path (Join-Path $backup 'UPGRADE-STASH.txt'))) { throw 'Missing recovery stash record.' }
@@ -97,9 +145,10 @@ try {
     }
     $global:LASTEXITCODE = 0
     Write-Host 'Both installer modes passed, including refusal on missing schema or mismatched build-only HEAD.'
+    Write-Host 'Windows HTTP received a 23 s cold response after a refusal. Five 503s left the new HEAD and stash without a completion marker.'
 }
 finally {
     Remove-Item -LiteralPath $fixture -Recurse -Force
-    Remove-Item Function:docker, Function:git, Function:Invoke-WebRequest
-    Remove-Variable upgradeTestCalls, upgradeTestMode, upgradeTestHead, upgradeTestStashed, upgradeTestFailSuffix -Scope Global
+    Remove-Item Function:docker, Function:git, Function:Invoke-WebRequest, Function:Start-Sleep
+    Remove-Variable upgradeTestCalls, upgradeTestMode, upgradeTestHead, upgradeTestStashed, upgradeTestFailSuffix, upgradeTestRequests, upgradeTestSleeps -Scope Global
 }
