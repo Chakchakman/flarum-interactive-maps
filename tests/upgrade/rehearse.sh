@@ -27,14 +27,18 @@ db() {
   docker exec -i "$DB_CONTAINER" sh -c 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb -uroot -BN "$@"' db "$@"
 }
 domain_rows() {
-  db "$1" <<'SQL'
+  local posts=''
+  # The browser adds one reply. Still compare every pre-existing post by its
+  # original ID from the restored copy, and *all* maps, tokens and links.
+  if [[ "${2:-}" == original-posts ]]; then posts="WHERE id IN (SELECT id FROM $copy.posts)"; fi
+  db "$1" <<SQL
 SELECT id, title, first_post_id, user_id FROM discussions ORDER BY id;
-SELECT id, discussion_id, number, user_id, type, content FROM posts ORDER BY id;
+SELECT id, discussion_id, number, user_id, type, content FROM posts $posts ORDER BY id;
 SELECT * FROM chak_maps ORDER BY id;
 SELECT * FROM chak_tokens ORDER BY id;
 SELECT id, map_id, post_id, created_by, created_at, updated_at FROM chak_map_embeds ORDER BY id;
 SQL
-  if [[ "$UPGRADE_ROUTE" == build-only ]]; then
+  if [[ "$UPGRADE_ROUTE" == build-only || "${2:-}" == original-posts ]]; then
     db "$1" -e 'SELECT id, display_position, starts_collapsed FROM chak_map_embeds ORDER BY id'
   fi
 }
@@ -103,6 +107,14 @@ JSON
     cmp "$RUNNER_TEMP/old-domain.tsv" "$RUNNER_TEMP/restored-domain.tsv"
     cmp "$RUNNER_TEMP/old-migrations.tsv" "$RUNNER_TEMP/restored-migrations.tsv"
     [[ "$(presentation_columns "$copy")" == "$old_columns" ]]
+    if [[ "$UPGRADE_ROUTE" == build-only ]]; then
+      # Private uploads live outside both Git and MariaDB. Restore into an
+      # empty directory only, never on top of the original forum storage.
+      tar -czf "$RUNNER_TEMP/images.tgz" -C "$forum/storage" interactive-maps
+      mkdir "$RUNNER_TEMP/restored-images"
+      tar -xzf "$RUNNER_TEMP/images.tgz" -C "$RUNNER_TEMP/restored-images"
+      diff -qr "$forum/storage/interactive-maps" "$RUNNER_TEMP/restored-images/interactive-maps"
+    fi
     ;;
   upgrade)
     git -C "$subject" stash push -m 'Disposable pre-upgrade build' -- js/dist
@@ -141,6 +153,18 @@ JSON
     fi
     php flarum cache:clear
     ;;
-  verify) forum_browser after ;;
+  verify)
+    domain_rows "$database" original-posts > "$RUNNER_TEMP/before-menu.tsv"
+    forum_browser after
+    domain_rows "$database" original-posts > "$RUNNER_TEMP/after-menu.tsv"
+    cmp "$RUNNER_TEMP/before-menu.tsv" "$RUNNER_TEMP/after-menu.tsv"
+    migrations "$database" > "$RUNNER_TEMP/after-menu-migrations.tsv"
+    cmp "$RUNNER_TEMP/actual-migrations.tsv" "$RUNNER_TEMP/after-menu-migrations.tsv"
+    [[ "$(db "$database" -e "SELECT (SELECT COUNT(*) FROM posts) - (SELECT COUNT(*) FROM $copy.posts)")" == 1 ]]
+    if [[ "$UPGRADE_ROUTE" == build-only ]]; then
+      diff -qr "$forum/storage/interactive-maps" "$RUNNER_TEMP/restored-images/interactive-maps"
+    fi
+    echo 'One extra reply. Original posts, map, token, attachment row, layout and migration journal preserved.'
+    ;;
   *) exit 2 ;;
 esac
