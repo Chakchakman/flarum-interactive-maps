@@ -1,14 +1,16 @@
 import Component from 'flarum/common/Component';
-import { viewportLayout, clampZoom, DEFAULT_ZOOM } from '../mapViewport.mjs';
+import { viewportLayout, clampZoom, DEFAULT_ZOOM, mapImagePoint, clampMapPointToViewport } from '../mapViewport.mjs';
 import { gridStyle, GRID_OPACITY } from '../gridStyle.mjs';
-import { spellAreaGeometry, spellAreaPoint } from '../spellArea.mjs';
+import { spellAreaGeometry } from '../spellArea.mjs';
+import { rulerGeometry } from '../mapRuler.mjs';
 
 let patternSequence = 0;
 const SPELL_SHAPES = { circle: 'Круг', square: 'Квадрат', cone: 'Конус' };
 const SPELL_SIZE_LABELS = { circle: 'Радиус, кл.', square: 'Сторона, кл.', cone: 'Длина, кл.' };
 const SPELL_DIRECTIONS = ['Вправо', 'Вниз-вправо', 'Вниз', 'Вниз-влево', 'Влево', 'Вверх-влево', 'Вверх', 'Вверх-вправо'];
 const CELL_SIZES = Array.from({ length: 10 }, (_, index) => index + 1);
-const AREA_STEPS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const TOOL_STEPS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const CELL_DISTANCE = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 
 function spellAreaOverlay(geometry, metrics) {
   if (!geometry) return null;
@@ -17,6 +19,21 @@ function spellAreaOverlay(geometry, metrics) {
   return <svg className="ChakMap-spellArea" aria-hidden="true"
     viewBox={'0 0 ' + metrics.width + ' ' + metrics.height} preserveAspectRatio="none">
     {m(element, attributes)}
+  </svg>;
+}
+
+function rulerOverlay(ruler, geometry, metrics) {
+  if (!geometry) return null;
+  const { x1, y1, x2, y2 } = geometry;
+  const radius = Math.min(metrics.cell / 6, 8);
+  return <svg className="ChakMap-ruler" aria-hidden="true"
+    viewBox={'0 0 ' + metrics.width + ' ' + metrics.height} preserveAspectRatio="none">
+    {ruler.start && <line className={ruler.end ? 'ChakMap-rulerLine' : 'ChakMap-rulerGuide'}
+      x1={x1} y1={y1} x2={x2} y2={y2} />}
+    {ruler.start && <circle cx={x1} cy={y1} r={radius} />}
+    {ruler.end && <circle cx={x2} cy={y2} r={radius} />}
+    <circle className="ChakMap-rulerCursor"
+      cx={ruler.cursor.x * metrics.width} cy={ruler.cursor.y * metrics.height} r={radius} />
   </svg>;
 }
 
@@ -38,7 +55,7 @@ export default class MapBoard extends Component {
     this.viewportWidth = 0;
     this.viewportHeight = 0;
     this.panDrag = null;
-    this.spellArea = null;
+    this.mapTool = null;
     this.removed = false;
   }
 
@@ -159,36 +176,65 @@ export default class MapBoard extends Component {
     this.panEndListener = null;
   }
 
-  toggleSpellArea(layout) {
-    if (this.spellArea) {
-      this.spellArea = null;
+  toggleMapTool(kind, layout, event) {
+    this.focusRuler = false;
+    if (this.mapTool?.kind === kind) {
+      this.mapTool = null;
     } else {
-      const anchor = spellAreaPoint(layout, this.viewportWidth / 2, this.viewportHeight / 2);
-      if (!anchor) return;
+      const point = mapImagePoint(layout, this.viewportWidth / 2, this.viewportHeight / 2);
+      if (!point) return;
       this.panDrag = null;
       this.releasePanListeners();
       const { id, backgroundUrl } = this.attrs.map;
-      this.spellArea = { mapId: id, backgroundUrl, shape: 'circle', cells: 2, direction: 0, anchor };
+      const state = kind === 'ruler'
+        ? { cursor: point, start: null, end: null }
+        : { shape: 'circle', cells: 2, direction: 0, anchor: point };
+      this.mapTool = { kind, mapId: id, backgroundUrl, ...state };
+      // Keyboard activation of the ruler sends focus straight to the map.
+      this.focusRuler = kind === 'ruler' && event?.detail === 0;
     }
     this.requestRedraw();
   }
 
-  placeSpellArea(event, area) {
-    const anchor = spellAreaPoint(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
-    if (!anchor) return;
-    area.anchor = anchor;
+  commitRulerPoint(ruler, point) {
+    ruler.cursor = point;
+    if (ruler.start && !ruler.end) {
+      ruler.end = point;
+    } else {
+      ruler.start = point;
+      ruler.end = null;
+    }
+  }
+
+  placeMapTool(event, tool) {
+    const point = mapImagePoint(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    if (!point) return;
+    if (tool.kind === 'ruler') this.commitRulerPoint(tool, point);
+    else tool.anchor = point;
     this.requestRedraw();
   }
 
-  moveSpellArea(event, area, metrics) {
-    const step = AREA_STEPS[event.key];
+  handleMapToolKey(event, tool, metrics) {
+    const ruler = tool.kind === 'ruler';
+    if (ruler && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      if (event.repeat) return;
+      this.commitRulerPoint(tool, tool.cursor);
+      this.requestRedraw();
+      return;
+    }
+    const step = TOOL_STEPS[event.key];
     if (!Array.isArray(step)) return;
     event.preventDefault();
     const clamp = (value) => Math.max(0, Math.min(1, value));
-    area.anchor = {
-      x: clamp(area.anchor.x + step[0] * metrics.cell / metrics.width),
-      y: clamp(area.anchor.y + step[1] * metrics.cell / metrics.height),
+    const key = ruler ? 'cursor' : 'anchor';
+    const point = {
+      x: clamp(tool[key].x + step[0] * metrics.cell / metrics.width),
+      y: clamp(tool[key].y + step[1] * metrics.cell / metrics.height),
     };
+    tool[key] = ruler
+      ? clampMapPointToViewport(point, this.currentLayout(), this.viewportWidth, this.viewportHeight)
+      : point;
     this.requestRedraw();
   }
 
@@ -197,12 +243,26 @@ export default class MapBoard extends Component {
     this.requestRedraw();
   }
 
-  spellAreaControls(area, layout) {
-    return <div className="ChakMap-spellTools">
+  mapToolControls(area, ruler, rulerDistance, layout) {
+    return <div className="ChakMap-mapTools">
       <button type="button" className="Button Button--small"
-        aria-pressed={String(!!area)} onclick={() => this.toggleSpellArea(layout)}>
+        data-map-tool="area" aria-pressed={String(!!area)}
+        onclick={(event) => this.toggleMapTool('area', layout, event)}>
         Область заклинания
       </button>
+      <button type="button" className="Button Button--small"
+        data-map-tool="ruler" aria-pressed={String(!!ruler)}
+        onclick={(event) => this.toggleMapTool('ruler', layout, event)}>
+        Линейка
+      </button>
+      {ruler && <>
+        <output className="ChakMap-rulerDistance" aria-label="Расстояние в клетках">
+          {rulerDistance === null ? '' : CELL_DISTANCE.format(rulerDistance) + ' кл.'}
+        </output>
+        <p className="ChakMaps-muted ChakMap-toolHint" id={this.zoomId + '-tool-hint'}>
+          Выбери две точки на карте. С клавиатуры используй стрелки и Enter.
+        </p>
+      </>}
       {area && <>
         <label>Форма области
           <select className="FormControl" value={area.shape}
@@ -222,7 +282,7 @@ export default class MapBoard extends Component {
             {SPELL_DIRECTIONS.map((label, index) => <option value={index * 45}>{label}</option>)}
           </select>
         </label>}
-        <p className="ChakMaps-muted ChakMap-spellHint" id={this.zoomId + '-area-hint'}>
+        <p className="ChakMaps-muted ChakMap-toolHint" id={this.zoomId + '-tool-hint'}>
           Локальный предпросмотр. Выбери точку на карте или сдвинь область стрелками, когда карта в фокусе.
         </p>
       </>}
@@ -250,27 +310,37 @@ export default class MapBoard extends Component {
     // not independently with the browser window.
     const tokenPixels = Math.min(128, Math.max(16, metrics.cell));
     const canPan = layout.ready && (layout.width > this.viewportWidth || layout.height > this.viewportHeight);
-    const canPreview = this.attrs.spellAreas && map.gridEnabled && layout.ready;
-    if (this.spellArea && (!canPreview || this.spellArea.mapId !== map.id
-        || this.spellArea.backgroundUrl !== map.backgroundUrl)) this.spellArea = null;
-    const area = this.spellArea;
+    const canUseTools = this.attrs.mapTools && map.gridEnabled && layout.ready;
+    if (this.mapTool && (!canUseTools || this.mapTool.mapId !== map.id
+        || this.mapTool.backgroundUrl !== map.backgroundUrl)) this.mapTool = null;
+    const tool = this.mapTool;
+    const area = tool?.kind === 'area' ? tool : null;
+    const ruler = tool?.kind === 'ruler' ? tool : null;
+    if (ruler) {
+      ruler.cursor = clampMapPointToViewport(ruler.cursor, layout, this.viewportWidth, this.viewportHeight);
+    }
+    const measurement = ruler ? rulerGeometry(ruler.start ?? ruler.cursor, ruler.end ?? ruler.cursor, metrics) : null;
 
     return (
       <div className={'ChakMap-board' + (readOnly ? ' ChakMap-board--readonly' : '')}
-        onkeydown={area ? (event) => {
+        onkeydown={tool ? (event) => {
           if (event.key !== 'Escape') return;
           event.preventDefault();
-          this.toggleSpellArea(layout);
-          this.viewport?.parentElement?.querySelector('.ChakMap-spellTools button')?.focus();
+          this.toggleMapTool(tool.kind, layout);
+          this.viewport?.parentElement?.querySelector('[data-map-tool="' + tool.kind + '"]')?.focus();
         } : undefined}>
-        <div className={'ChakMap-viewport' + (area ? ' is-placing-area' : canPan ? ' is-pannable' : '')}
-          onpointerdown={area ? undefined : (event) => this.beginPan(event)}>
+        <div className={'ChakMap-viewport' + (tool ? ' is-placing-tool' : canPan ? ' is-pannable' : '')}
+          onpointerdown={tool ? undefined : (event) => this.beginPan(event)}>
           <div className="ChakMap-canvas" style={canvasStyle}
-            tabindex={area ? 0 : undefined} role={area ? 'group' : undefined}
-            aria-label={area ? 'Расположение области' : undefined}
-            aria-describedby={area ? this.zoomId + '-area-hint' : undefined}
-            onclick={area ? (event) => this.placeSpellArea(event, area) : undefined}
-            onkeydown={area ? (event) => this.moveSpellArea(event, area, metrics) : undefined}>
+            tabindex={tool ? 0 : undefined} role={tool ? 'group' : undefined}
+            aria-label={ruler ? 'Расположение точек линейки' : area ? 'Расположение области' : undefined}
+            aria-describedby={tool ? this.zoomId + '-tool-hint' : undefined}
+            onupdate={ruler && this.focusRuler ? ({ dom }) => {
+              this.focusRuler = false;
+              dom.focus();
+            } : undefined}
+            onclick={tool ? (event) => this.placeMapTool(event, tool) : undefined}
+            onkeydown={tool ? (event) => this.handleMapToolKey(event, tool, metrics) : undefined}>
             {map.gridEnabled && (
               <svg className="ChakMap-grid" aria-hidden="true"
                 viewBox={'0 0 ' + metrics.width + ' ' + metrics.height}
@@ -288,6 +358,7 @@ export default class MapBoard extends Component {
               </svg>
             )}
             {area && spellAreaOverlay(spellAreaGeometry(area, metrics), metrics)}
+            {ruler && rulerOverlay(ruler, measurement, metrics)}
             {map.tokens.map((token) => {
               const movable = !readOnly && !!canMoveToken?.(token);
               return (
@@ -302,7 +373,7 @@ export default class MapBoard extends Component {
                     width: tokenPixels / metrics.width * 100 + '%',
                     height: tokenPixels / metrics.height * 100 + '%',
                   }}
-                  onpointerdown={movable && !area ? (event) => {
+                  onpointerdown={movable && !tool ? (event) => {
                     event.stopPropagation();
                     onTokenPointerDown?.(event, token);
                   } : undefined}
@@ -321,7 +392,7 @@ export default class MapBoard extends Component {
             Вписать
           </button>
         </div>
-        {canPreview && this.spellAreaControls(area, layout)}
+        {canUseTools && this.mapToolControls(area, ruler, ruler?.end ? measurement?.cells ?? null : null, layout)}
       </div>
     );
   }

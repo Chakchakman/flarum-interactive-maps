@@ -90,13 +90,13 @@
 .ChakMap-viewport.is-pannable:active { cursor: grabbing; }
 .ChakMap-viewport .ChakMap-token.is-mine { cursor: grab; touch-action: none; }
 .ChakMap-viewport .ChakMap-token.is-dragging { cursor: grabbing; }
-.ChakMap-viewport.is-placing-area .ChakMap-canvas { cursor: crosshair; }
-.ChakMap-viewport.is-placing-area .ChakMap-canvas:focus-visible {
+.ChakMap-viewport.is-placing-tool .ChakMap-canvas { cursor: crosshair; }
+.ChakMap-viewport.is-placing-tool .ChakMap-canvas:focus-visible {
   outline: 2px solid #baf0e1;
   outline-offset: -3px;
 }
-.ChakMap-viewport.is-placing-area .ChakMap-token.is-mine { pointer-events: none; }
-.ChakMap-spellArea {
+.ChakMap-viewport.is-placing-tool .ChakMap-token.is-mine { pointer-events: none; }
+.ChakMap-spellArea, .ChakMap-ruler {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -110,17 +110,33 @@
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
-.ChakMap-spellTools {
+.ChakMap-ruler { z-index: 4; }
+.ChakMap-ruler line, .ChakMap-ruler circle {
+  fill: #ffecb3;
+  stroke: #392b13;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ChakMap-ruler line {
+  stroke: #ffecb3;
+  stroke-width: 3;
+  filter: drop-shadow(0 1px 1px #392b13);
+}
+.ChakMap-rulerGuide { stroke-dasharray: 4 3; }
+.ChakMap-rulerCursor { visibility: hidden; }
+.ChakMap-canvas:focus-visible .ChakMap-rulerCursor { visibility: visible; }
+.ChakMap-mapTools {
   display: flex;
   align-items: end;
   gap: 8px;
   flex-wrap: wrap;
   margin: 8px 0;
 }
-.ChakMap-spellTools label { display: grid; gap: 3px; }
-.ChakMap-spellTools .FormControl { width: auto; }
-.ChakMap-spellTools button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--primary-color, #e25c7b); }
-.ChakMap-spellHint { flex-basis: 100%; }
+.ChakMap-mapTools label { display: grid; gap: 3px; }
+.ChakMap-mapTools .FormControl { width: auto; }
+.ChakMap-mapTools button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--primary-color, #e25c7b); }
+.ChakMap-toolHint { flex-basis: 100%; }
+.ChakMap-rulerDistance { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ChakMap-zoom {
   display: flex;
   align-items: center;
