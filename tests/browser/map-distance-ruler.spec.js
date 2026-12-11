@@ -142,8 +142,9 @@ test('a gridded post map measures locally across zoom without moving an owned to
     await expect(ruler).toHaveCount(0);
     await zoom.fill('100');
     await zoom.dispatchEvent('input');
-    await toggle.click();
     const keyboardMap = embed.getByRole('group', { name: 'Расположение точек линейки', exact: true });
+    await toggle.press('Enter');
+    await expect(keyboardMap).toBeFocused();
     await keyboardMap.press('Enter');
     for (let i = 0; i < 3; i++) await keyboardMap.press('ArrowRight');
     for (let i = 0; i < 4; i++) await keyboardMap.press('ArrowDown');

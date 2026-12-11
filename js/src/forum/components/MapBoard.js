@@ -218,6 +218,7 @@ export default class MapBoard extends Component {
     const ruler = tool.kind === 'ruler';
     if (ruler && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
+      if (event.repeat) return;
       this.commitRulerPoint(tool, tool.cursor);
       this.requestRedraw();
       return;
