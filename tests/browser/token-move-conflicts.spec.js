@@ -102,12 +102,20 @@ test('a stale pointer drag adopts the authoritative position and can be repeated
     const token = board.getByAltText(/^Conflict race token/);
     await expect(token).toBeVisible();
     const drag = async (dx, dy, expected) => {
+      await token.scrollIntoViewIfNeeded();
       const box = await token.boundingBox();
-      const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/' + routeFor(target));
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
+      await expect(token).toHaveClass(/is-dragging/);
       await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 3 });
-      return { response, finish: async () => { await page.mouse.up(); const r = await response; expect(r.status()).toBe(expected); return r.json(); } };
+      return { finish: async () => {
+        const response = page.waitForResponse(r => r.request().method() === 'POST'
+          && new URL(r.url()).pathname === '/api/' + routeFor(target), { timeout: 15000 });
+        await page.mouse.up();
+        const result = await response;
+        expect(result.status()).toBe(expected);
+        return result.json();
+      } };
     };
     // Hold a genuine drag, so background sync cannot replace the displayed base.
     const pending = await drag(35, 20, 409);
