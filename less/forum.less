@@ -90,6 +90,37 @@
 .ChakMap-viewport.is-pannable:active { cursor: grabbing; }
 .ChakMap-viewport .ChakMap-token.is-mine { cursor: grab; touch-action: none; }
 .ChakMap-viewport .ChakMap-token.is-dragging { cursor: grabbing; }
+.ChakMap-viewport.is-placing-area .ChakMap-canvas { cursor: crosshair; }
+.ChakMap-viewport.is-placing-area .ChakMap-canvas:focus-visible {
+  outline: 2px solid #baf0e1;
+  outline-offset: -3px;
+}
+.ChakMap-viewport.is-placing-area .ChakMap-token.is-mine { pointer-events: none; }
+.ChakMap-spellArea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+.ChakMap-spellArea > * {
+  fill: rgba(111, 218, 255, .35);
+  stroke: #e3faff;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.ChakMap-spellTools {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.ChakMap-spellTools label { display: grid; gap: 3px; }
+.ChakMap-spellTools .FormControl { width: auto; }
+.ChakMap-spellTools button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--primary-color, #e25c7b); }
+.ChakMap-spellHint { flex-basis: 100%; }
 .ChakMap-zoom {
   display: flex;
   align-items: center;

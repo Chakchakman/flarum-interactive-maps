@@ -1,8 +1,24 @@
 import Component from 'flarum/common/Component';
 import { viewportLayout, clampZoom, DEFAULT_ZOOM } from '../mapViewport.mjs';
 import { gridStyle, GRID_OPACITY } from '../gridStyle.mjs';
+import { spellAreaGeometry, spellAreaPoint } from '../spellArea.mjs';
 
 let patternSequence = 0;
+const SPELL_SHAPES = { circle: 'Круг', square: 'Квадрат', cone: 'Конус' };
+const SPELL_SIZE_LABELS = { circle: 'Радиус, кл.', square: 'Сторона, кл.', cone: 'Длина, кл.' };
+const SPELL_DIRECTIONS = ['Вправо', 'Вниз-вправо', 'Вниз', 'Вниз-влево', 'Влево', 'Вверх-влево', 'Вверх', 'Вверх-вправо'];
+const CELL_SIZES = Array.from({ length: 10 }, (_, index) => index + 1);
+const AREA_STEPS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function spellAreaOverlay(geometry, metrics) {
+  if (!geometry) return null;
+  const { shape, ...attributes } = geometry;
+  const element = { circle: 'circle', square: 'rect', cone: 'path' }[shape];
+  return <svg className="ChakMap-spellArea" aria-hidden="true"
+    viewBox={'0 0 ' + metrics.width + ' ' + metrics.height} preserveAspectRatio="none">
+    {m(element, attributes)}
+  </svg>;
+}
 
 /**
  * One bounded viewport for editor and in-post maps.
@@ -22,6 +38,7 @@ export default class MapBoard extends Component {
     this.viewportWidth = 0;
     this.viewportHeight = 0;
     this.panDrag = null;
+    this.spellArea = null;
     this.removed = false;
   }
 
@@ -142,6 +159,76 @@ export default class MapBoard extends Component {
     this.panEndListener = null;
   }
 
+  toggleSpellArea(layout) {
+    if (this.spellArea) {
+      this.spellArea = null;
+    } else {
+      const anchor = spellAreaPoint(layout, this.viewportWidth / 2, this.viewportHeight / 2);
+      if (!anchor) return;
+      this.panDrag = null;
+      this.releasePanListeners();
+      const { id, backgroundUrl } = this.attrs.map;
+      this.spellArea = { mapId: id, backgroundUrl, shape: 'circle', cells: 2, direction: 0, anchor };
+    }
+    this.requestRedraw();
+  }
+
+  placeSpellArea(event, area) {
+    const anchor = spellAreaPoint(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    if (!anchor) return;
+    area.anchor = anchor;
+    this.requestRedraw();
+  }
+
+  moveSpellArea(event, area, metrics) {
+    const step = AREA_STEPS[event.key];
+    if (!Array.isArray(step)) return;
+    event.preventDefault();
+    const clamp = (value) => Math.max(0, Math.min(1, value));
+    area.anchor = {
+      x: clamp(area.anchor.x + step[0] * metrics.cell / metrics.width),
+      y: clamp(area.anchor.y + step[1] * metrics.cell / metrics.height),
+    };
+    this.requestRedraw();
+  }
+
+  changeSpellArea(area, key, value) {
+    area[key] = value;
+    this.requestRedraw();
+  }
+
+  spellAreaControls(area, layout) {
+    return <div className="ChakMap-spellTools">
+      <button type="button" className="Button Button--small"
+        aria-pressed={String(!!area)} onclick={() => this.toggleSpellArea(layout)}>
+        Область заклинания
+      </button>
+      {area && <>
+        <label>Форма области
+          <select className="FormControl" value={area.shape}
+            onchange={(event) => this.changeSpellArea(area, 'shape', event.target.value)}>
+            {Object.entries(SPELL_SHAPES).map(([shape, label]) => <option value={shape}>{label}</option>)}
+          </select>
+        </label>
+        <label>{SPELL_SIZE_LABELS[area.shape]}
+          <select className="FormControl" aria-label="Размер области в клетках" value={area.cells}
+            onchange={(event) => this.changeSpellArea(area, 'cells', Number(event.target.value))}>
+            {CELL_SIZES.map((cells) => <option value={cells}>{cells}</option>)}
+          </select>
+        </label>
+        {area.shape === 'cone' && <label>Направление конуса
+          <select className="FormControl" value={area.direction}
+            onchange={(event) => this.changeSpellArea(area, 'direction', Number(event.target.value))}>
+            {SPELL_DIRECTIONS.map((label, index) => <option value={index * 45}>{label}</option>)}
+          </select>
+        </label>}
+        <p className="ChakMaps-muted ChakMap-spellHint" id={this.zoomId + '-area-hint'}>
+          Локальный предпросмотр. Выбери точку на карте или сдвинь область стрелками, когда карта в фокусе.
+        </p>
+      </>}
+    </div>;
+  }
+
   view() {
     const { map, metrics, gridPatternId, canMoveToken, onTokenPointerDown, readOnly } = this.attrs;
     const { gridColor, gridLineWidth } = gridStyle(map);
@@ -163,12 +250,27 @@ export default class MapBoard extends Component {
     // not independently with the browser window.
     const tokenPixels = Math.min(128, Math.max(16, metrics.cell));
     const canPan = layout.ready && (layout.width > this.viewportWidth || layout.height > this.viewportHeight);
+    const canPreview = this.attrs.spellAreas && map.gridEnabled && layout.ready;
+    if (this.spellArea && (!canPreview || this.spellArea.mapId !== map.id
+        || this.spellArea.backgroundUrl !== map.backgroundUrl)) this.spellArea = null;
+    const area = this.spellArea;
 
     return (
-      <div className={'ChakMap-board' + (readOnly ? ' ChakMap-board--readonly' : '')}>
-        <div className={'ChakMap-viewport' + (canPan ? ' is-pannable' : '')}
-          onpointerdown={(event) => this.beginPan(event)}>
-          <div className="ChakMap-canvas" style={canvasStyle}>
+      <div className={'ChakMap-board' + (readOnly ? ' ChakMap-board--readonly' : '')}
+        onkeydown={area ? (event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          this.toggleSpellArea(layout);
+          this.viewport?.parentElement?.querySelector('.ChakMap-spellTools button')?.focus();
+        } : undefined}>
+        <div className={'ChakMap-viewport' + (area ? ' is-placing-area' : canPan ? ' is-pannable' : '')}
+          onpointerdown={area ? undefined : (event) => this.beginPan(event)}>
+          <div className="ChakMap-canvas" style={canvasStyle}
+            tabindex={area ? 0 : undefined} role={area ? 'group' : undefined}
+            aria-label={area ? 'Расположение области' : undefined}
+            aria-describedby={area ? this.zoomId + '-area-hint' : undefined}
+            onclick={area ? (event) => this.placeSpellArea(event, area) : undefined}
+            onkeydown={area ? (event) => this.moveSpellArea(event, area, metrics) : undefined}>
             {map.gridEnabled && (
               <svg className="ChakMap-grid" aria-hidden="true"
                 viewBox={'0 0 ' + metrics.width + ' ' + metrics.height}
@@ -185,6 +287,7 @@ export default class MapBoard extends Component {
                   fill={'url(#' + patternId + ')'} />
               </svg>
             )}
+            {area && spellAreaOverlay(spellAreaGeometry(area, metrics), metrics)}
             {map.tokens.map((token) => {
               const movable = !readOnly && !!canMoveToken?.(token);
               return (
@@ -199,7 +302,7 @@ export default class MapBoard extends Component {
                     width: tokenPixels / metrics.width * 100 + '%',
                     height: tokenPixels / metrics.height * 100 + '%',
                   }}
-                  onpointerdown={movable ? (event) => {
+                  onpointerdown={movable && !area ? (event) => {
                     event.stopPropagation();
                     onTokenPointerDown?.(event, token);
                   } : undefined}
@@ -218,6 +321,7 @@ export default class MapBoard extends Component {
             Вписать
           </button>
         </div>
+        {canPreview && this.spellAreaControls(area, layout)}
       </div>
     );
   }

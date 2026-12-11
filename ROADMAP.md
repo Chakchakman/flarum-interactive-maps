@@ -3,7 +3,7 @@
 Status: working plan, agreed 2026-10-20. Versions are milestones, not release dates.
 **Rule:** no release is tagged until its acceptance checks pass on Flarum 2.x. No schema migrations without a database backup.
 
-## Current priorities — 2026-12-10
+## Current priorities — 2026-12-11
 
 The owner passed the supplied Alpha.7 picker/composer/owner-search, presentation and player-permission checks on code `28bff5e`. Grid schema upgrade completed after a fresh backup. Automatic baseline: 43 JS tests, 14 browser scenarios and PHP/CI checks on `ca60b9e`; explicit GM grants, core private/hidden scopes, custom extension scopers and multiple embeds passed automatically. This is lab acceptance of the named scenarios, not release/merge authorization.
 
@@ -13,6 +13,8 @@ The owner passed the supplied Alpha.7 picker/composer/owner-search, presentation
 | 2 | Finish v0.3 release review | e917eaa owner checks completed (forum, conflicts, ownership, background/network recovery); new-feature manual acceptance, artifact/install and actual privacy integration review remain; owner decides release/merge |
 | 3 | Agree remaining v0.3 scope | Presence remains provisional; synchronization/conflicts are already implemented and owner-tested |
 | 4 | Later milestones | v0.4 measurement/markers; v0.5 editor/layers (local background upload pulled forward); v0.6 fog of war; v0.7 sessions |
+
+The first v0.4 branch adds local circle, square and cone previews measured in grid cells. Next in v0.4 are distance measurement and markers. Shared overlays fit the v0.5 layer model. In v0.6 the server must withhold hidden tokens and unrevealed image data from players, including in synchronization responses.
 
 **Description maintenance:** for every minor version (0.1, 0.2, 0.3 and onward), refresh the main README description, features, limitations and verification/release statuses before preparing the version review. Owner instruction, 2026-10-27.
 
