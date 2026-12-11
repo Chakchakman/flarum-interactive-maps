@@ -323,6 +323,7 @@ export default class EmbeddedPostMap extends Component {
               onclick={() => this.load()}>Обновить карту</button>
             <MapBoard map={map}
               metrics={gridMetrics(map.gridSize, map.gridOffsetX, map.gridOffsetY, this.imageDimensions)}
+              spellAreas={this.imageStatus === 'ready'}
               invalidateParent={() => this.attrs.invalidateParent?.()}
               canMoveToken={(token) => this.canMoveToken(token)}
               onTokenPointerDown={(event, token) => this.beginDrag(event, token)} />
