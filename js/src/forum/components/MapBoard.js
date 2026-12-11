@@ -263,7 +263,6 @@ export default class MapBoard extends Component {
           this.toggleSpellArea(layout);
           this.viewport?.parentElement?.querySelector('.ChakMap-spellTools button')?.focus();
         } : undefined}>
-        {canPreview && this.spellAreaControls(area, layout)}
         <div className={'ChakMap-viewport' + (area ? ' is-placing-area' : canPan ? ' is-pannable' : '')}
           onpointerdown={area ? undefined : (event) => this.beginPan(event)}>
           <div className="ChakMap-canvas" style={canvasStyle}
@@ -330,6 +329,7 @@ export default class MapBoard extends Component {
             Вписать
           </button>
         </div>
+        {canPreview && this.spellAreaControls(area, layout)}
       </div>
     );
   }

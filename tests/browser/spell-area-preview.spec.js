@@ -14,6 +14,13 @@ async function circleGeometry(circle) {
   }));
 }
 
+async function circleScale(circle) {
+  return circle.evaluate((element) => {
+    const transform = element.getScreenCTM();
+    return { x: transform.a, y: transform.d };
+  });
+}
+
 test('spell areas stay local and scale with a clipped map without moving an owned token', async ({ page, browser }, testInfo) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -68,16 +75,17 @@ test('spell areas stay local and scale with a clipped map without moving an owne
     expect(original.x).toBeCloseTo(sourceWidth / 2, 2);
     expect(original.y).toBeCloseTo(sourceHeight / 2, 2);
     expect(original.radius).toBe(2 * cell);
-    const firstBox = await circle.boundingBox();
+    const fitScale = await circleScale(circle);
 
     const zoom = embed.getByRole('slider', { name: 'Масштаб игровой карты', exact: true });
     await zoom.fill('200');
     await zoom.dispatchEvent('input');
     await expect(embed.locator('.ChakMap-zoomValue')).toHaveText('200%');
     expect(await circleGeometry(circle)).toEqual(original);
-    const zoomedBox = await circle.boundingBox();
-    expect(zoomedBox.width / firstBox.width).toBeCloseTo(2, 2);
-    expect(zoomedBox.height / firstBox.height).toBeCloseTo(2, 2);
+    // A non-scaling stroke contributes a constant width to the visual bounds.
+    const zoomedScale = await circleScale(circle);
+    expect(zoomedScale.x / fitScale.x).toBeCloseTo(2, 2);
+    expect(zoomedScale.y / fitScale.y).toBeCloseTo(2, 2);
 
     const viewport = embed.locator('.ChakMap-viewport');
     await viewport.scrollIntoViewIfNeeded();
