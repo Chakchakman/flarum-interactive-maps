@@ -1,18 +1,7 @@
 import { validImageSize } from './gridGeometry.mjs';
+import { isMapRatio } from './mapViewport.mjs';
 
-const isNormalized = value => Number.isFinite(value) && value >= 0 && value <= 1;
 const isPositiveFinite = value => Number.isFinite(value) && value > 0;
-
-// Store the anchor relative to the image, independent of the viewport and its zoom.
-export function spellAreaPoint(rect, clientX, clientY) {
-  if (!rect || !isPositiveFinite(rect.width) || !isPositiveFinite(rect.height)
-      || !Number.isFinite(rect.left) || !Number.isFinite(rect.top)
-      || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
-
-  const x = (clientX - rect.left) / rect.width;
-  const y = (clientY - rect.top) / rect.height;
-  return isNormalized(x) && isNormalized(y) ? { x, y } : null;
-}
 
 // Return SVG geometry in the same source-image pixels as the grid's viewBox.
 export function spellAreaGeometry(preview, metrics) {
@@ -20,7 +9,7 @@ export function spellAreaGeometry(preview, metrics) {
 
   const { shape, cells, direction, anchor } = preview;
   const { width, height, cell } = metrics;
-  if (!isNormalized(anchor?.x) || !isNormalized(anchor?.y)
+  if (!isMapRatio(anchor?.x) || !isMapRatio(anchor?.y)
       || !Number.isInteger(cells) || cells < 1 || cells > 10
       || !validImageSize(width, height) || !isPositiveFinite(cell)) return null;
 

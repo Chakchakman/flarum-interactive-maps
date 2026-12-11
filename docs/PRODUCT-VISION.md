@@ -107,3 +107,7 @@ Both maps and tokens support device selection, an explicit clipboard-read button
 ## v0.4 — spell-area preview
 
 On an attached map with a loaded background and visible grid, any authorized reader can preview a circle, square or 90° cone. Sizes use the map grid. The number of cells represents the circle radius, square side or cone length. The cone turns in 45° increments. Users place the shape with a click or tap and can move it by a cell with the arrow keys while the map is focused. The preview belongs to one map viewer and follows the map's zoom. Closing the tool clears the preview and restores normal pan and token controls. Preview state lives in the browser.
+
+## v0.4 — distance ruler
+
+Readers of an attached map with a visible grid can place two points with a click, a tap or the keyboard. The ruler displays straight-line distance in grid cells, with up to two decimals. It measures geometric distance and applies the same scale horizontally, vertically and on a diagonal. A third point starts a fresh measurement. The line stays aligned with the map when the reader zooms. Ruler and spell preview share the board and only one is active at a time. The ruler belongs to the reader's current view.

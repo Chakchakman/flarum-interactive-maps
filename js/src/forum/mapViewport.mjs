@@ -8,6 +8,31 @@ export const MIN_ZOOM = 50;
 export const MAX_ZOOM = 300;
 export const DEFAULT_ZOOM = 100;
 
+export const isMapRatio = value => Number.isFinite(value) && value >= 0 && value <= 1;
+
+export function mapImagePoint(rect, clientX, clientY) {
+  if (!rect || ![rect.width, rect.height].every(n => Number.isFinite(n) && n > 0)
+      || ![rect.left, rect.top, clientX, clientY].every(Number.isFinite)) return null;
+
+  const x = (clientX - rect.left) / rect.width;
+  const y = (clientY - rect.top) / rect.height;
+  return isMapRatio(x) && isMapRatio(y) ? { x, y } : null;
+}
+
+// Keep a keyboard cursor on the visible part of the image when its board is clipped.
+export function clampMapPointToViewport(point, layout, viewportWidth, viewportHeight) {
+  if (!layout.ready) return point;
+  const clamp = (value, start, length, extent) => {
+    const min = Math.max(0, -start / length);
+    const max = Math.min(1, (extent - start) / length);
+    return Math.max(min, Math.min(max, value));
+  };
+  return {
+    x: clamp(point.x, layout.left, layout.width, viewportWidth),
+    y: clamp(point.y, layout.top, layout.height, viewportHeight),
+  };
+}
+
 export const clampZoom = (value) => {
   const number = Number(value);
   return Number.isFinite(number)

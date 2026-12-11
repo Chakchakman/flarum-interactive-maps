@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spellAreaGeometry, spellAreaPoint } from '../src/forum/spellArea.mjs';
-import { viewportLayout } from '../src/forum/mapViewport.mjs';
+import { spellAreaGeometry } from '../src/forum/spellArea.mjs';
+import { mapImagePoint, viewportLayout } from '../src/forum/mapViewport.mjs';
 
 const landscape = { width: 1600, height: 800, cell: 50 };
 const anchor = { x: 0.25, y: 0.75 };
@@ -17,7 +17,7 @@ test('normalizes image coordinates across viewport sizes, zoom and pan', () => {
   for (const layout of views) {
     assert.equal(layout.ready, true);
     const rect = { ...layout, left: layout.left + 25, top: layout.top + 80 };
-    const point = spellAreaPoint(rect, rect.left + rect.width / 4, rect.top + rect.height * 0.75);
+    const point = mapImagePoint(rect, rect.left + rect.width / 4, rect.top + rect.height * 0.75);
     assert.deepEqual(point, anchor);
     assert.deepEqual(spellAreaGeometry({ shape: 'circle', cells: 2, anchor: point }, landscape), {
       shape: 'circle', cx: 400, cy: 600, r: 100,
@@ -27,21 +27,21 @@ test('normalizes image coordinates across viewport sizes, zoom and pan', () => {
 
 test('accepts image edges and ignores points outside the drawn canvas', () => {
   const rect = { left: -60, top: 100, width: 400, height: 200 };
-  assert.deepEqual(spellAreaPoint(rect, -60, 100), { x: 0, y: 0 });
-  assert.deepEqual(spellAreaPoint(rect, 340, 300), { x: 1, y: 1 });
-  assert.equal(spellAreaPoint(rect, -61, 200), null);
-  assert.equal(spellAreaPoint(rect, 341, 200), null);
-  assert.equal(spellAreaPoint(rect, 0, 99), null);
-  assert.equal(spellAreaPoint(rect, 0, 301), null);
+  assert.deepEqual(mapImagePoint(rect, -60, 100), { x: 0, y: 0 });
+  assert.deepEqual(mapImagePoint(rect, 340, 300), { x: 1, y: 1 });
+  assert.equal(mapImagePoint(rect, -61, 200), null);
+  assert.equal(mapImagePoint(rect, 341, 200), null);
+  assert.equal(mapImagePoint(rect, 0, 99), null);
+  assert.equal(mapImagePoint(rect, 0, 301), null);
 });
 
 test('rejects invalid rectangles and pointer values', () => {
   const rect = { left: 0, top: 0, width: 400, height: 200 };
   for (const invalid of [null, { ...rect, width: 0 }, { ...rect, height: Infinity }, { ...rect, left: NaN }]) {
-    assert.equal(spellAreaPoint(invalid, 25, 25), null);
+    assert.equal(mapImagePoint(invalid, 25, 25), null);
   }
-  assert.equal(spellAreaPoint(rect, '25', 25), null);
-  assert.equal(spellAreaPoint(rect, 25, Infinity), null);
+  assert.equal(mapImagePoint(rect, '25', 25), null);
+  assert.equal(mapImagePoint(rect, 25, Infinity), null);
 });
 
 test('uses a radius for circles and centers squares using their full side length', () => {

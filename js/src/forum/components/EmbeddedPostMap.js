@@ -434,7 +434,7 @@ export default class EmbeddedPostMap extends Component {
             <MapBoard map={map}
               movePreview={preview}
               metrics={gridMetrics(map.gridSize, map.gridOffsetX, map.gridOffsetY, this.imageDimensions)}
-              spellAreas={this.imageStatus === 'ready'}
+              mapTools={this.imageStatus === 'ready'}
               invalidateParent={() => this.attrs.invalidateParent?.()}
               canMoveToken={(token) => this.canMoveToken(token)}
               onTokenPointerDown={(event, token) => this.beginDrag(event, token)} />
