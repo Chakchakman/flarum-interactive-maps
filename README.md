@@ -45,4 +45,4 @@ php flarum cache:clear
 - В v0.3 доступны квадратная сетка и ползунок масштаба. Панорамирование касанием, масштаб двумя пальцами и туман войны остаются в планах.
 - Для v0.4 в отдельных ветках проверены предпросмотр круга, квадрата и конуса и линейка в клетках. В интерфейс v0.3 эти инструменты не входят. [Области заклинаний](https://github.com/Chakchakman/flarum-interactive-maps/pull/23) · [Линейка](https://github.com/Chakchakman/flarum-interactive-maps/pull/24)
 
-[Условия выпуска](docs/RELEASE-CHECKLIST.md) · [Дорожная карта](ROADMAP.md) · [Разработка](docs/DEVELOPMENT.md) · [Сообщить об ошибке](https://github.com/Chakchakman/flarum-interactive-maps/issues) · [MIT](LICENSE)
+[История версий](CHANGELOG.md) · [Условия выпуска](docs/RELEASE-CHECKLIST.md) · [Дорожная карта](ROADMAP.md) · [Разработка](docs/DEVELOPMENT.md) · [Сообщить об ошибке](https://github.com/Chakchakman/flarum-interactive-maps/issues) · [MIT](LICENSE)
