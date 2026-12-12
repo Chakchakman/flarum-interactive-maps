@@ -109,8 +109,10 @@ return [
         ->get('/chak-tokens/{id}/image/{file}', 'chak.tokens.image', \ChakChakman\InteractiveMaps\Api\ShowTokenImageController::class)
         ->post('/chak-tokens/{id}/move', 'chak.tokens.move', MoveTokenController::class)
         ->patch('/chak-tokens/{id}/owner', 'chak.tokens.assign', AssignTokenController::class)
+        ->patch('/chak-tokens/{id}/presentation', 'chak.tokens.presentation', \ChakChakman\InteractiveMaps\Api\UpdateTokenPresentationController::class)
         ->post('/chak-map-embeds', 'chak.map-embeds.attach', AttachMapToPostController::class)
         ->patch('/chak-map-embeds/{id}', 'chak.map-embeds.presentation', \ChakChakman\InteractiveMaps\Api\UpdateEmbedPresentationController::class)
+        ->patch('/chak-map-embeds/{id}/session', 'chak.map-embeds.session', \ChakChakman\InteractiveMaps\Api\UpdateMapSessionController::class)
         ->get('/chak-map-embeds/{id}', 'chak.map-embeds.show', ShowPostMapController::class)
         ->delete('/chak-map-embeds/{id}', 'chak.map-embeds.detach', DetachMapFromPostController::class)
         // A player can move only a token assigned to them on a visible, linked post.

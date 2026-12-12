@@ -2,8 +2,9 @@
 
 namespace ChakChakman\InteractiveMaps\Api;
 
-use ChakChakman\InteractiveMaps\Access\MapPermissions;
+use ChakChakman\InteractiveMaps\Access\MapSessionAccess;
 use ChakChakman\InteractiveMaps\Access\PostTokenMoveAccess;
+use ChakChakman\InteractiveMaps\Models\MapScene;
 use ChakChakman\InteractiveMaps\Models\TokenMoveRequest;
 use Flarum\Http\RequestUtil;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -17,11 +18,16 @@ class MovePostTokenController extends PostMapMoveController implements RequestHa
         if (RequestUtil::getActor($request)->isGuest()) return $this->error('Нужна авторизация', 403);
 
         return $this->withLockedToken($request, function ($actor, $post, $map, $token, $embed) use ($request) {
-            if (!PostTokenMoveAccess::canMove($actor, $post, $token, (int) $map->id)) {
+            $canManage = MapSessionAccess::canManage($actor, $embed);
+            if (!MapSessionAccess::canSeeToken($actor, $token, MapScene::fog($map), $canManage)) {
+                return $this->error('Карта или фишка не найдена', 404);
+            }
+            if (!PostTokenMoveAccess::canMove($actor, $post, $token, (int) $map->id, $canManage)) {
                 return $this->error('Нельзя перемещать чужую фишку', 403);
             }
+            if ($embed->session_paused && !$canManage) return $this->error('Ходы в этой сессии приостановлены', 403);
             $data = $this->data($request);
-            if (!$map->requires_move_approval || MapPermissions::canManage($actor)) {
+            if (!$map->requires_move_approval || $canManage) {
                 return $this->applyTokenMove($token, $data);
             }
 

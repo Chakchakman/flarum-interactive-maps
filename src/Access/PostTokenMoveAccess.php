@@ -12,7 +12,7 @@ use Flarum\User\User;
  */
 final class PostTokenMoveAccess
 {
-    public static function canMove(User $actor, Post $post, Token $token, int $mapId): bool
+    public static function canMove(User $actor, Post $post, Token $token, int $mapId, bool $isSessionGm = false): bool
     {
         if (!PostMapAccess::canView($actor, $post)
             || (int) $token->map_id !== $mapId) {
@@ -21,7 +21,7 @@ final class PostTokenMoveAccess
 
         // An administrator or assigned map manager may control any token in a
         // visible embedded board. An ordinary player needs exact ownership.
-        return MapPermissions::canManage($actor)
+        return $isSessionGm || MapPermissions::canManage($actor)
             || ($token->owner_user_id !== null
                 && (int) $token->owner_user_id === (int) $actor->id);
     }

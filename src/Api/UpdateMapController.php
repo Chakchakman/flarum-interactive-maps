@@ -4,13 +4,17 @@ namespace ChakChakman\InteractiveMaps\Api;
 
 use ChakChakman\InteractiveMaps\Models\Map;
 use ChakChakman\InteractiveMaps\Models\GridStyle;
+use ChakChakman\InteractiveMaps\Models\MapScene;
 use ChakChakman\InteractiveMaps\Models\TokenMoveRequest;
+use ChakChakman\InteractiveMaps\Images\MapBackgrounds;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Server\RequestHandlerInterface;
 
 class UpdateMapController extends ApiController implements RequestHandlerInterface
 {
+    public function __construct(private MapBackgrounds $backgrounds) {}
+
     public function handle(Request $request): Response
     {
         if (!$this->manage($request)) return $this->error('Нет прав', 403);
@@ -61,9 +65,20 @@ class UpdateMapController extends ApiController implements RequestHandlerInterfa
         if (array_key_exists('requiresMoveApproval', $data)) {
             if (!is_bool($data['requiresMoveApproval'])) return $this->error('Неверный режим перемещения');
             $map->requires_move_approval = $data['requiresMoveApproval'];
-            if ($map->isDirty('requires_move_approval')) {
-                TokenMoveRequest::query()->where('map_id', $map->id)->delete();
+        }
+        if (array_key_exists('scene', $data)) {
+            $scene = MapScene::normalize($data['scene']);
+            if ($scene === null) return $this->error('Проверьте название, цвет и координаты слоёв');
+            if (!is_string($data['sceneVersion'] ?? null) || !hash_equals(MapScene::version($map), $data['sceneVersion'])) {
+                return $this->error('Слои изменились. Обновите карту перед повторным сохранением.', 409);
             }
+            $map->scene = $scene;
+        }
+        if (MapScene::fog($map) && !$this->backgrounds->localPath((int) $map->id, $map->background_url)) {
+            return $this->error('Для тумана войны загрузите фон с устройства');
+        }
+        if ($map->isDirty('requires_move_approval')) {
+            TokenMoveRequest::query()->where('map_id', $map->id)->delete();
         }
         $map->save();
         return $this->mapDocument($map, true);

@@ -10,6 +10,7 @@ class MapEmbed extends AbstractModel
     protected $table = 'chak_map_embeds';
     public $timestamps = true;
     protected $guarded = [];
+    protected $casts = ['session_paused' => 'boolean'];
 
     public function map()
     {

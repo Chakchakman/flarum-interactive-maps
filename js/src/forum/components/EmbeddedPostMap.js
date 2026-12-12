@@ -6,6 +6,7 @@ import { normalizeMapResponse, normalizeToken, resourceBody } from '../apiRespon
 import { LatestTokenMoveQueue } from '../tokenMoveQueue.mjs';
 import { FALLBACK_IMAGE, gridMetrics, snapToCellCenter, validImageSize } from '../gridGeometry.mjs';
 import MapBoard from './MapBoard';
+import MapSessionControls from './MapSessionControls';
 import { postMapSync } from '../sharedPostMapSync';
 import { canDragPostToken } from '../inlineTokenPermission.mjs';
 
@@ -35,6 +36,7 @@ export default class EmbeddedPostMap extends Component {
     this.reviewError = '';
     this.reviewing = false;
     this.moveRequests = [];
+    this.session = {};
     this.canReview = false;
     this.previewRequestId = null;
     this.syncEpoch = 0;
@@ -142,6 +144,7 @@ export default class EmbeddedPostMap extends Component {
       this.unavailable = true;
       this.moveRequests = [];
       this.canReview = false;
+      this.session = {};
     } else if (!this.map || String(this.map.id) !== String(snapshot.mapId)) {
       this.map = null;
       void this.load(true);
@@ -153,12 +156,29 @@ export default class EmbeddedPostMap extends Component {
       const requiresApproval = snapshot.requiresMoveApproval === true;
       const canReview = snapshot.canReviewMoves === true;
       const requests = snapshot.moveRequests ?? [];
+      const scene = snapshot.scene ?? [];
+      const background = snapshot.backgroundUrl ?? this.map.backgroundUrl;
+      const canAssign = this.session.canAssign && canManage;
+      const session = {
+        ...this.session,
+        ...snapshot.session,
+        canAssign: !!canAssign,
+        canEdit: !!canAssign || snapshot.session?.canEdit === true,
+        gmUsername: canAssign ? this.session.gmUsername : '',
+      };
       changed = changed || tokens !== this.map.tokens || this.serverCanManage !== canManage || this.unavailable
         || this.map.requiresMoveApproval !== requiresApproval || this.canReview !== canReview
-        || JSON.stringify(this.moveRequests) !== JSON.stringify(requests);
+        || JSON.stringify(this.moveRequests) !== JSON.stringify(requests)
+        || JSON.stringify(this.session) !== JSON.stringify(session)
+        || JSON.stringify(this.map.scene) !== JSON.stringify(scene)
+        || this.map.backgroundUrl !== background;
       this.map.tokens = tokens;
+      this.map.backgroundUrl = background;
+      this.map.scene = scene;
+      this.loadImage(background);
       this.map.requiresMoveApproval = requiresApproval;
       this.moveRequests = requests;
+      this.session = session;
       this.canReview = canReview;
       this.serverCanManage = canManage;
       this.unavailable = false;
@@ -186,6 +206,8 @@ export default class EmbeddedPostMap extends Component {
       this.map = result;
       this.moveRequests = response.meta?.moveRequests ?? [];
       this.canReview = response.meta?.canReviewMoves === true;
+      this.serverCanManage = response.meta?.canManageMaps ?? null;
+      this.session = response.meta?.session ?? {};
       this.loadImage(result.backgroundUrl);
     } catch (_error) {
       // Keep forbidden, hidden, deleted or unreachable maps out of the post.
@@ -243,6 +265,7 @@ export default class EmbeddedPostMap extends Component {
   }
 
   canMoveToken(token) {
+    if (this.session.paused && !this.canManageTokens()) return false;
     return canDragPostToken({
       actorId: app.session.user?.id(),
       canManageMaps: this.canManageTokens(),
@@ -431,6 +454,13 @@ export default class EmbeddedPostMap extends Component {
           <>
             <button type="button" className="Button Button--link Button--small"
               onclick={() => this.load()}>Обновить карту</button>
+            <MapSessionControls postId={this.postId} session={this.session} invalidate={() => this.requestRedraw()}
+              onSaved={(session) => {
+                this.session = session;
+                this.syncEpoch++;
+                if (session.paused) this.moveRequests = this.moveRequests.filter(item => item.status !== 'pending');
+                postMapSync().wake();
+              }} />
             <MapBoard map={map}
               movePreview={preview}
               metrics={gridMetrics(map.gridSize, map.gridOffsetX, map.gridOffsetY, this.imageDimensions)}
@@ -440,10 +470,10 @@ export default class EmbeddedPostMap extends Component {
               onTokenPointerDown={(event, token) => this.beginDrag(event, token)} />
             {this.syncError && <p className="ChakMaps-muted" role="status">{this.syncError}</p>}
             {this.moveError && <p className="ChakMaps-error">{this.moveError}</p>}
-            <p className="ChakMaps-muted">{map.requiresMoveApproval && !this.canManageTokens()
+            {(!this.session.paused || this.canManageTokens()) && <p className="ChakMaps-muted">{map.requiresMoveApproval && !this.canManageTokens()
               ? 'Перетащите свою фишку, чтобы отправить ход на подтверждение.'
               : this.canManageTokens() ? 'Перетаскивайте фишки, чтобы изменить их положение.'
-                : 'Перетаскивайте свою фишку. Для остальных фишек доступен только просмотр.'}</p>
+                : 'Перетаскивайте свою фишку. Для остальных фишек доступен только просмотр.'}</p>}
             {map.requiresMoveApproval && this.movePanel(pending, preview)}
           </>
         )}

@@ -3,7 +3,9 @@
 namespace ChakChakman\InteractiveMaps\Api;
 
 use ChakChakman\InteractiveMaps\Access\MapPermissions;
+use ChakChakman\InteractiveMaps\Access\MapSessionAccess;
 use ChakChakman\InteractiveMaps\Models\MapEmbed;
+use ChakChakman\InteractiveMaps\Models\MapScene;
 use Flarum\Http\RequestUtil;
 use Flarum\Post\Post;
 use Flarum\Post\CommentPost;
@@ -35,30 +37,40 @@ class SyncPostMapsController extends ApiController implements RequestHandlerInte
         $embeds = MapEmbed::query()->whereIn('post_id', $posts->keys())
             ->with(['map.tokens.owner'])->get()->keyBy('post_id');
         $resources = [];
-        $mapSnapshots = [];
-        $canManage = MapPermissions::canManage($actor);
-        $canReview = MapPermissions::canReviewMoves($actor);
+        $tokenSnapshots = [];
+        $fogByMap = [];
+        $globalManage = MapPermissions::canManage($actor);
+        $globalReview = MapPermissions::canReviewMoves($actor);
         $moderatedEmbeds = $embeds->filter(fn (MapEmbed $embed) => $embed->map?->requires_move_approval);
-        $requests = $this->postMoveRequests($actor, $moderatedEmbeds->pluck('id'), $canReview);
+        $reviewEmbeds = $moderatedEmbeds->filter(fn (MapEmbed $embed) => $globalReview || MapSessionAccess::isGm($actor, $embed));
+        $requests = $this->postMoveRequests($actor, $moderatedEmbeds->pluck('id'), $reviewEmbeds->pluck('id'));
         foreach ($ids as $id) {
             $embed = $embeds->get($id);
             $map = $embed?->map;
             // Missing, detached and forbidden posts have the same safe shape.
             $attributes = ['available' => false];
             if ($map) {
-                // One map can appear in several visible posts. Serialize it only
-                // once per request; never cache across requests or actors.
-                $attributes = $mapSnapshots[$map->id] ??= [
+                $isGm = MapSessionAccess::isGm($actor, $embed);
+                $canManage = $globalManage || $isGm;
+                $fog = $fogByMap[$map->id] ??= MapScene::fog($map);
+                // The same map may be linked from sessions with different staff.
+                $key = $map->id.':'.(int) $canManage;
+                [$tokens, $serialized] = $tokenSnapshots[$key] ??= (function () use ($map, $actor, $fog, $canManage) {
+                    $visible = $map->tokens->filter(fn ($token) => MapSessionAccess::canSeeToken($actor, $token, $fog, $canManage))
+                        ->sortBy('id')->values();
+                    return [$visible, $visible->map(fn ($token) => $this->tokenData($token))->all()];
+                })();
+                $attributes = [
                     'available' => true,
                     'mapId' => (int) $map->id,
                     'canManageMaps' => $canManage,
                     'requiresMoveApproval' => (bool) $map->requires_move_approval,
-                    'canReviewMoves' => $canReview,
-                    'tokens' => $map->tokens->sortBy('id')->values()
-                        ->map(fn ($token) => $this->tokenData($token))->all(),
-                ];
+                    'canReviewMoves' => $globalReview || $isGm,
+                    'session' => $this->sessionData($embed, $actor),
+                    'tokens' => $serialized,
+                ] + $this->boardData($embed, $canManage, $fog);
                 if ($map->requires_move_approval) {
-                    $attributes['moveRequests'] = $requests->get($embed->id, collect())->map->summary()->all();
+                    $attributes['moveRequests'] = $this->visibleMoveRequests($requests->get($embed->id, collect()), $tokens);
                 }
             }
             $resources[] = ['type' => 'chak-map-snapshots', 'id' => (string) $id, 'attributes' => $attributes];

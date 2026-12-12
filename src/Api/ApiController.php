@@ -4,7 +4,10 @@ namespace ChakChakman\InteractiveMaps\Api;
 
 use Flarum\User\User;
 use ChakChakman\InteractiveMaps\Access\MapPermissions;
+use ChakChakman\InteractiveMaps\Access\MapSessionAccess;
 use ChakChakman\InteractiveMaps\Models\Map;
+use ChakChakman\InteractiveMaps\Models\MapEmbed;
+use ChakChakman\InteractiveMaps\Models\MapScene;
 use ChakChakman\InteractiveMaps\Models\Token;
 use ChakChakman\InteractiveMaps\Models\TokenMoveRequest;
 use ChakChakman\InteractiveMaps\Models\TokenMoveVersion;
@@ -38,16 +41,50 @@ abstract class ApiController
     }
 
     /** Embed IDs must be restricted to posts visible to this actor. */
-    protected function postMoveRequests(User $actor, Collection $embedIds, bool $canReview): Collection
+    protected function postMoveRequests(User $actor, Collection $embedIds, Collection $reviewEmbedIds): Collection
     {
         if ($embedIds->isEmpty()) return collect();
 
         return TokenMoveRequest::query()->whereIn('embed_id', $embedIds)
-            ->where(function ($query) use ($actor, $canReview) {
+            ->where(function ($query) use ($actor, $reviewEmbedIds) {
                 $query->where('requester_id', $actor->id);
-                if ($canReview) $query->orWhere('status', 'pending');
+                if ($reviewEmbedIds->isNotEmpty()) {
+                    $query->orWhere(fn ($pending) => $pending->where('status', 'pending')->whereIn('embed_id', $reviewEmbedIds));
+                }
             })
             ->orderBy('id')->get()->groupBy('embed_id');
+    }
+
+    protected function visibleMoveRequests(Collection $requests, Collection $tokens): array
+    {
+        $ids = $tokens->keyBy('id');
+        return $requests->filter(fn ($request) => $ids->has($request->token_id))->map->summary()->values()->all();
+    }
+
+    protected function sessionData(MapEmbed $embed, User $actor, bool $canAssign = false): array
+    {
+        return [
+            'name' => $embed->session_name ?? '',
+            'paused' => (bool) $embed->session_paused,
+            'canEdit' => $canAssign || MapSessionAccess::isGm($actor, $embed),
+            'canAssign' => $canAssign,
+            'gmUsername' => $canAssign && $embed->session_gm_id ? (User::find($embed->session_gm_id)?->username ?? '') : '',
+        ];
+    }
+
+    protected function boardData(MapEmbed $embed, bool $canManage, array $fog): array
+    {
+        $map = $embed->map;
+        $background = $map->background_url;
+        if ($fog) {
+            // Including the scope and version keeps browser image caches from
+            // reusing a previous role's rendition or a previous fog revision.
+            $background .= '?postId='.$embed->post_id.'&scene='.MapScene::fogVersion($fog).($canManage ? '&staff=1' : '');
+        }
+        return [
+            'scene' => $canManage ? ($map->scene ?? []) : MapScene::publicItems($map, $fog),
+            'backgroundUrl' => $background,
+        ];
     }
 
     protected function error(string $message, int $status = 400): JsonApiResponse
@@ -68,11 +105,13 @@ abstract class ApiController
         return new JsonApiResponse($document, $status);
     }
 
-    protected function mapDocument(Map $map, bool $withTokens = false, array $meta = []): JsonApiResponse
+    protected function mapDocument(Map $map, bool $withTokens = false, array $meta = [],
+        ?Collection $tokens = null, array $attributes = []): JsonApiResponse
     {
         $document = ['data' => $this->mapResource($map)];
+        $document['data']['attributes'] = array_replace($document['data']['attributes'], $attributes);
         if ($withTokens) {
-            $tokens = $map->tokens()->with('owner')->orderBy('id')->get();
+            $tokens ??= $map->tokens()->with('owner')->orderBy('id')->get();
             $included = $tokens->map(fn (Token $token) => $this->tokenResource($token))->all();
             $document['data']['relationships'] = [
                 'tokens' => [
@@ -137,6 +176,8 @@ abstract class ApiController
             'gridEnabled' => (bool) $map->grid_enabled,
             'snapToGrid' => (bool) $map->snap_to_grid,
             'requiresMoveApproval' => (bool) $map->requires_move_approval,
+            'scene' => $map->scene ?? [],
+            'sceneVersion' => MapScene::version($map),
         ];
         if ($withTokens) {
             $data['tokens'] = $map->tokens()->with('owner')->orderBy('id')->get()->map(fn (Token $token) => $this->tokenData($token))->all();
@@ -202,6 +243,8 @@ abstract class ApiController
             'y' => (float) $token->y,
             'ownerUserId' => $token->owner_user_id,
             'ownerUsername' => $owner ? $owner->username : null,
+            'hidden' => (bool) $token->hidden,
+            'condition' => $token->condition,
         ];
     }
 }

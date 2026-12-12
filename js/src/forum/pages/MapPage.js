@@ -14,6 +14,8 @@ import { LatestTokenMoveQueue } from '../tokenMoveQueue.mjs';
 import { DebouncedGridSaveQueue } from '../gridSaveQueue.mjs';
 import { FALLBACK_IMAGE, gridMetrics, snapToCellCenter, validImageSize } from '../gridGeometry.mjs';
 import MapBoard from '../components/MapBoard';
+import MapSceneEditor from '../components/MapSceneEditor';
+import TokenPresentationModal from '../components/TokenPresentationModal';
 import { mapEmbedCode } from '../mapEmbedCode.mjs';
 import TokenOwnerInput from '../components/TokenOwnerInput';
 import AssignTokenOwnerModal from '../components/AssignTokenOwnerModal';
@@ -165,7 +167,7 @@ export default class MapPage extends Page {
   }
 
   hasPendingLocalChanges() {
-    return this.uploadingBackground || this.changingMoveMode || !!this.dragging
+    return this.uploadingBackground || this.changingMoveMode || this.savingScene || !!this.dragging
       || this.moves.hasPending() || this.gridUpdates.hasPending();
   }
 
@@ -331,6 +333,24 @@ export default class MapPage extends Page {
     }
   }
 
+  async saveScene(scene, sceneVersion) {
+    this.savingScene = true;
+    ++this.localRevision;
+    try {
+      const response = await app.request({
+        method: 'PATCH', url: endpoint(`chak-maps/${this.mapId}`),
+        body: resourceBody('chak-maps', { scene, sceneVersion }),
+        errorHandler: () => {},
+      });
+      if (this.removed) return;
+      const updated = normalizeMapResponse(response);
+      this.map.scene = updated.scene;
+      this.map.sceneVersion = updated.sceneVersion;
+    } finally {
+      this.savingScene = false;
+    }
+  }
+
   async addToken(event) {
     event.preventDefault();
     if (this.adding) return;
@@ -427,6 +447,7 @@ export default class MapPage extends Page {
         <div className="ChakMap-layout">
           <div className="ChakMap-stage">
             <MapBoard map={map} metrics={metrics} readOnly={this.uploadingBackground} gridPatternId={this.gridPatternId}
+              onScenePoint={this.scenePick}
               canMoveToken={(token) => this.isMine(token)}
               onTokenPointerDown={(event, token) => this.begin(event, token)} />
             <p className="ChakMaps-muted">Редактор для мастеров: перемещайте фишки и назначайте владельцев. Игроки управляют своими фишками в сообщениях обсуждений.</p>
@@ -450,11 +471,16 @@ export default class MapPage extends Page {
                     aria-label={'Изменить изображение: ' + token.name} onclick={() => this.changeTokenImage(token)}>▧</button>}
                   {this.canManage && <button className="Button Button--icon" title="Назначить пользователя"
                     aria-label={'Назначить владельца: ' + token.name} onclick={() => this.assign(token)}>✎</button>}
+                  {this.canManage && <button type="button" className="Button Button--icon" title="Видимость и состояние"
+                    aria-label={'Видимость и состояние: ' + token.name}
+                    onclick={() => app.modal.show(TokenPresentationModal, { token, onSaved: () => void this.refresh() })}>◉</button>}
                 </div>
               ))}
             </section>
             {this.canManage && (
               <>
+                <MapSceneEditor map={map} save={(scene, version) => this.saveScene(scene, version)}
+                  pickPoint={handler => { this.scenePick = handler; }} />
                 <section className="ChakMaps-panel">
                   <h3>Перемещение фишек</h3>
                   <label for="chak-move-mode">Режим перемещения игроков</label>

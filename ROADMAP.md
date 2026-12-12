@@ -3,11 +3,17 @@
 Status: working plan, agreed 2026-10-20. Versions are milestones, not release dates.
 **Rule:** no release is tagged until its acceptance checks pass on Flarum 2.x. No schema migrations without a database backup.
 
-## Current priorities — 2026-12-12
+## Candidate 1.0 — 2026-12-12
 
-- **v0.3.0:** first stable release, with the cumulative v0.3 features and verified Composer installation. [Release PR](https://github.com/Chakchakman/flarum-interactive-maps/pull/25) · [Release checks](docs/RELEASE-CHECKLIST.md)
-- **v0.4:** spell area previews and a distance ruler have browser coverage in their development branches. Map markers are next. [Area previews](https://github.com/Chakchakman/flarum-interactive-maps/pull/23) · [Distance ruler](https://github.com/Chakchakman/flarum-interactive-maps/pull/24)
-- **Moderated moves:** the owner requested a per-map setting for immediate or moderator-approved player moves. The review panel is on the attached board, where the moderator can see the proposed destination. [Project context](docs/PROJECT-CONTEXT.md#подтверждение-перемещений-фишек--2026-12-12)
+| Milestone | Scope in the candidate |
+| --- | --- |
+| 0.4 | Ruler, spell area previews and persistent labeled markers |
+| 0.5 | Layer editor with rectangles, color, order and publication |
+| 0.6 | Masked uploaded backgrounds, hidden tokens, token condition labels and post-based visibility |
+| 0.7 | Named sessions with pause/resume and a per-post acting GM. Flarum discussion and Tags visibility still applies. |
+| 1.0 | Integrated package, Flarum regression tests and upgrade rehearsal. [Owner acceptance matrix](docs/QA-v1.0.md) |
+
+Player moves can be immediate or moderator-approved per map. Mobile board navigation supports pan and pinch in gesture mode. The provisional presence indicator remains a follow-up. The owner will review the integrated build before publishing v1.0.0. [Version history](CHANGELOG.md)
 
 ## Release preparation snapshot — 2026-12-04
 

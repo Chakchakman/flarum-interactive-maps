@@ -16,7 +16,7 @@ abstract class PrivateRasterFiles
     public const MAX_PIXELS = 16 * 1024 * 1024;
     public const MAX_SIDE = 8192;
 
-    public function __construct(private Paths $paths, private ImageManager $images, private UrlGenerator $urls) {}
+    public function __construct(private Paths $paths, protected ImageManager $images, private UrlGenerator $urls) {}
 
     public function prepare(UploadedFileInterface $file): array
     {
