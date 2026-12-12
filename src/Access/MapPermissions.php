@@ -14,6 +14,7 @@ final class MapPermissions
 {
     public const MANAGE = 'chakchakman-interactive-maps.map.manage';
     public const EMBED = 'chakchakman-interactive-maps.map.embed';
+    public const REVIEW_MOVES = 'chakchakman-interactive-maps.token.reviewMoves';
 
     public static function canManage(User $actor): bool
     {
@@ -25,5 +26,11 @@ final class MapPermissions
     {
         return !$actor->isGuest()
             && ($actor->isAdmin() || $actor->hasPermission(self::EMBED));
+    }
+
+    public static function canReviewMoves(User $actor): bool
+    {
+        return !$actor->isGuest()
+            && ($actor->isAdmin() || $actor->hasPermission(self::REVIEW_MOVES));
     }
 }

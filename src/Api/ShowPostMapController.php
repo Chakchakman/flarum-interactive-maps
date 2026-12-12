@@ -3,6 +3,7 @@
 namespace ChakChakman\InteractiveMaps\Api;
 
 use ChakChakman\InteractiveMaps\Access\PostMapAccess;
+use ChakChakman\InteractiveMaps\Access\MapPermissions;
 use ChakChakman\InteractiveMaps\Models\MapEmbed;
 use Flarum\Http\RequestUtil;
 use Flarum\Post\Post;
@@ -35,6 +36,12 @@ class ShowPostMapController extends ApiController implements RequestHandlerInter
         }
 
         // Never allow a plain map ID to circumvent the post-level check.
-        return $this->mapDocument($embed->map, true, ['postId' => $postId]);
+        $canReview = MapPermissions::canReviewMoves($actor);
+        $requests = $this->postMoveRequests($actor, collect($embed->map->requires_move_approval ? [$embed->id] : []), $canReview);
+        return $this->mapDocument($embed->map, true, [
+            'postId' => $postId,
+            'canReviewMoves' => $canReview,
+            'moveRequests' => $requests->get($embed->id, collect())->map->summary()->all(),
+        ])->withHeader('Cache-Control', 'private, no-store');
     }
 }

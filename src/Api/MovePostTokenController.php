@@ -2,54 +2,42 @@
 
 namespace ChakChakman\InteractiveMaps\Api;
 
-use ChakChakman\InteractiveMaps\Access\PostMapAccess;
+use ChakChakman\InteractiveMaps\Access\MapPermissions;
 use ChakChakman\InteractiveMaps\Access\PostTokenMoveAccess;
-use ChakChakman\InteractiveMaps\Models\MapEmbed;
-use ChakChakman\InteractiveMaps\Models\Token;
+use ChakChakman\InteractiveMaps\Models\TokenMoveRequest;
 use Flarum\Http\RequestUtil;
-use Flarum\Post\Post;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Server\RequestHandlerInterface;
 
-class MovePostTokenController extends ApiController implements RequestHandlerInterface
+class MovePostTokenController extends PostMapMoveController implements RequestHandlerInterface
 {
     public function handle(Request $request): Response
     {
-        $actor = RequestUtil::getActor($request);
-        if ($actor->isGuest()) {
-            return $this->error('Нужна авторизация', 403);
-        }
+        if (RequestUtil::getActor($request)->isGuest()) return $this->error('Нужна авторизация', 403);
 
-        // Both identifiers come from the route, never the request body.
-        $params = $request->getQueryParams();
-        $postId = filter_var($params['postId'] ?? null, FILTER_VALIDATE_INT);
-        $tokenId = filter_var($params['tokenId'] ?? null, FILTER_VALIDATE_INT);
-        if (!$postId || $postId < 1 || !$tokenId || $tokenId < 1) {
-            return $this->error('Карта или фишка не найдена', 404);
-        }
-
-        // MariaDB 11.8 can return 1020 after a lock wait; restart the whole
-        // transaction (including visibility/owner checks), never just the UPDATE.
-        return Token::query()->getQuery()->getConnection()->transaction(function () use ($actor, $request, $postId, $tokenId) {
-            // Lock the parent, then token, then association. Token-before-embed
-            // agrees with map deletion; recheck the link after any token wait.
-            $post = Post::query()->whereVisibleTo($actor)->lockForUpdate()->find($postId);
-            if (!$post || !PostMapAccess::canView($actor, $post)) {
-                return $this->error('Карта или фишка не найдена', 404);
-            }
-            $embed = MapEmbed::query()->where('post_id', $postId)->first();
-            if (!$embed) return $this->error('Карта или фишка не найдена', 404);
-            $token = Token::query()->where('map_id', $embed->map_id)->lockForUpdate()->find($tokenId);
-            if (!$token) return $this->error('Карта или фишка не найдена', 404);
-            $currentEmbed = MapEmbed::query()->where('post_id', $postId)
-                ->where('map_id', $token->map_id)->lockForUpdate()->first();
-            if (!$currentEmbed) return $this->error('Карта или фишка не найдена', 404);
-            // Ownership is read from the locked current row, not a pre-lock copy.
-            if (!PostTokenMoveAccess::canMove($actor, $post, $token, (int) $embed->map_id)) {
+        return $this->withLockedToken($request, function ($actor, $post, $map, $token, $embed) use ($request) {
+            if (!PostTokenMoveAccess::canMove($actor, $post, $token, (int) $map->id)) {
                 return $this->error('Нельзя перемещать чужую фишку', 403);
             }
-            return $this->applyTokenMove($token, $this->data($request));
-        }, 3);
+            $data = $this->data($request);
+            if (!$map->requires_move_approval || MapPermissions::canManage($actor)) {
+                return $this->applyTokenMove($token, $data);
+            }
+
+            $target = $this->tokenMoveTarget($token, $data);
+            if ($target instanceof Response) return $target;
+
+            // A new destination gets a new ID so a moderator looking at the
+            // previous request can never approve the replacement by mistake.
+            TokenMoveRequest::query()->where('token_id', $token->id)->delete();
+            $pending = TokenMoveRequest::query()->create([
+                'token_id' => $token->id, 'embed_id' => $embed->id, 'map_id' => $map->id,
+                'requester_id' => $actor->id, 'move_version' => $data['moveVersion'],
+                'x' => $target[0], 'y' => $target[1], 'status' => 'pending',
+            ]);
+
+            return $this->document($this->tokenResource($token), 202, ['moveRequest' => $pending->summary()]);
+        });
     }
 }

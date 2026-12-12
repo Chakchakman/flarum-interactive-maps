@@ -114,5 +114,6 @@ return [
         ->get('/chak-map-embeds/{id}', 'chak.map-embeds.show', ShowPostMapController::class)
         ->delete('/chak-map-embeds/{id}', 'chak.map-embeds.detach', DetachMapFromPostController::class)
         // A player can move only a token assigned to them on a visible, linked post.
-        ->post('/chak-map-embeds/{postId}/tokens/{tokenId}/move', 'chak.map-embeds.tokens.move', MovePostTokenController::class),
+        ->post('/chak-map-embeds/{postId}/tokens/{tokenId}/move', 'chak.map-embeds.tokens.move', MovePostTokenController::class)
+        ->patch('/chak-map-embeds/{postId}/tokens/{tokenId}/move-requests/{requestId}', 'chak.map-embeds.moves.review', \ChakChakman\InteractiveMaps\Api\ReviewTokenMoveController::class),
 ];

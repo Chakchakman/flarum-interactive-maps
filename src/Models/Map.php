@@ -13,6 +13,7 @@ class Map extends AbstractModel
         'grid_enabled' => 'boolean',
         'snap_to_grid' => 'boolean',
         'grid_line_width' => 'float',
+        'requires_move_approval' => 'boolean',
     ];
 
     public function tokens()

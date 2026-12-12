@@ -7,6 +7,7 @@ Status: working plan, agreed 2026-10-20. Versions are milestones, not release da
 
 - **v0.3.0:** first stable release, with the cumulative v0.3 features and verified Composer installation. [Release PR](https://github.com/Chakchakman/flarum-interactive-maps/pull/25) · [Release checks](docs/RELEASE-CHECKLIST.md)
 - **v0.4:** spell area previews and a distance ruler have browser coverage in their development branches. Map markers are next. [Area previews](https://github.com/Chakchakman/flarum-interactive-maps/pull/23) · [Distance ruler](https://github.com/Chakchakman/flarum-interactive-maps/pull/24)
+- **Moderated moves:** the owner requested a per-map setting for immediate or moderator-approved player moves. The review panel is on the attached board, where the moderator can see the proposed destination. [Project context](docs/PROJECT-CONTEXT.md#подтверждение-перемещений-фишек--2026-12-12)
 
 ## Release preparation snapshot — 2026-12-04
 

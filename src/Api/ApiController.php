@@ -6,7 +6,10 @@ use Flarum\User\User;
 use ChakChakman\InteractiveMaps\Access\MapPermissions;
 use ChakChakman\InteractiveMaps\Models\Map;
 use ChakChakman\InteractiveMaps\Models\Token;
+use ChakChakman\InteractiveMaps\Models\TokenMoveRequest;
+use ChakChakman\InteractiveMaps\Models\TokenMoveVersion;
 use Flarum\Api\JsonApiResponse;
+use Illuminate\Support\Collection;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 abstract class ApiController
@@ -32,6 +35,19 @@ abstract class ApiController
     {
         $actor = \Flarum\Http\RequestUtil::getActor($request);
         return $actor instanceof User && MapPermissions::canManage($actor);
+    }
+
+    /** Embed IDs must be restricted to posts visible to this actor. */
+    protected function postMoveRequests(User $actor, Collection $embedIds, bool $canReview): Collection
+    {
+        if ($embedIds->isEmpty()) return collect();
+
+        return TokenMoveRequest::query()->whereIn('embed_id', $embedIds)
+            ->where(function ($query) use ($actor, $canReview) {
+                $query->where('requester_id', $actor->id);
+                if ($canReview) $query->orWhere('status', 'pending');
+            })
+            ->orderBy('id')->get()->groupBy('embed_id');
     }
 
     protected function error(string $message, int $status = 400): JsonApiResponse
@@ -120,6 +136,7 @@ abstract class ApiController
             'gridOffsetY' => (int) $map->grid_offset_y,
             'gridEnabled' => (bool) $map->grid_enabled,
             'snapToGrid' => (bool) $map->snap_to_grid,
+            'requiresMoveApproval' => (bool) $map->requires_move_approval,
         ];
         if ($withTokens) {
             $data['tokens'] = $map->tokens()->with('owner')->orderBy('id')->get()->map(fn (Token $token) => $this->tokenData($token))->all();
@@ -129,6 +146,15 @@ abstract class ApiController
 
     // Caller must hold the token row lock and have checked current access.
     protected function applyTokenMove(Token $token, array $data): JsonApiResponse
+    {
+        $target = $this->tokenMoveTarget($token, $data);
+        if ($target instanceof JsonApiResponse) return $target;
+        $this->saveTokenPosition($token, ...$target);
+        TokenMoveRequest::query()->where('token_id', $token->id)->delete();
+        return $this->document($this->tokenResource($token));
+    }
+
+    protected function tokenMoveTarget(Token $token, array $data): array|JsonApiResponse
     {
         if (!isset($data['x'], $data['y']) || !is_numeric($data['x']) || !is_numeric($data['y'])) {
             return $this->error('Нужны координаты x и y');
@@ -144,19 +170,23 @@ abstract class ApiController
                 'detail' => 'Обновите страницу перед перемещением фишки.',
             ]]], 428);
         }
-        if (!hash_equals(\ChakChakman\InteractiveMaps\Models\TokenMoveVersion::forToken($token), $data['moveVersion'])) {
+        if (!hash_equals(TokenMoveVersion::forToken($token), $data['moveVersion'])) {
             return new JsonApiResponse(['errors' => [[
                 'status' => '409', 'code' => 'token_move_conflict',
                 'detail' => 'Фишка уже изменена в другом окне. Положение обновлено; повторите перемещение.',
                 'meta' => ['currentToken' => $this->tokenResource($token)],
             ]]], 409);
         }
+        return [$x, $y];
+    }
+
+    protected function saveTokenPosition(Token $token, float $x, float $y): void
+    {
         $token->x = $x;
         $token->y = $y;
         $token->save();
         // PDO may round float bindings: return the actual stored state/version.
         $token->refresh();
-        return $this->document($this->tokenResource($token));
     }
 
     protected function tokenData(Token $token): array
@@ -165,7 +195,7 @@ abstract class ApiController
         return [
             'id' => $token->id,
             'mapId' => $token->map_id,
-            'moveVersion' => \ChakChakman\InteractiveMaps\Models\TokenMoveVersion::forToken($token),
+            'moveVersion' => TokenMoveVersion::forToken($token),
             'name' => $token->name,
             'imageUrl' => $token->image_url,
             'x' => (float) $token->x,

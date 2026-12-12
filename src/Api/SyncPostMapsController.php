@@ -37,8 +37,12 @@ class SyncPostMapsController extends ApiController implements RequestHandlerInte
         $resources = [];
         $mapSnapshots = [];
         $canManage = MapPermissions::canManage($actor);
+        $canReview = MapPermissions::canReviewMoves($actor);
+        $moderatedEmbeds = $embeds->filter(fn (MapEmbed $embed) => $embed->map?->requires_move_approval);
+        $requests = $this->postMoveRequests($actor, $moderatedEmbeds->pluck('id'), $canReview);
         foreach ($ids as $id) {
-            $map = $embeds->get($id)?->map;
+            $embed = $embeds->get($id);
+            $map = $embed?->map;
             // Missing, detached and forbidden posts have the same safe shape.
             $attributes = ['available' => false];
             if ($map) {
@@ -48,9 +52,14 @@ class SyncPostMapsController extends ApiController implements RequestHandlerInte
                     'available' => true,
                     'mapId' => (int) $map->id,
                     'canManageMaps' => $canManage,
+                    'requiresMoveApproval' => (bool) $map->requires_move_approval,
+                    'canReviewMoves' => $canReview,
                     'tokens' => $map->tokens->sortBy('id')->values()
                         ->map(fn ($token) => $this->tokenData($token))->all(),
                 ];
+                if ($map->requires_move_approval) {
+                    $attributes['moveRequests'] = $requests->get($embed->id, collect())->map->summary()->all();
+                }
             }
             $resources[] = ['type' => 'chak-map-snapshots', 'id' => (string) $id, 'attributes' => $attributes];
         }

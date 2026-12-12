@@ -4,6 +4,7 @@ namespace ChakChakman\InteractiveMaps\Api;
 
 use ChakChakman\InteractiveMaps\Models\Map;
 use ChakChakman\InteractiveMaps\Models\GridStyle;
+use ChakChakman\InteractiveMaps\Models\TokenMoveRequest;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Server\RequestHandlerInterface;
@@ -13,7 +14,12 @@ class UpdateMapController extends ApiController implements RequestHandlerInterfa
     public function handle(Request $request): Response
     {
         if (!$this->manage($request)) return $this->error('Нет прав', 403);
-        $map = Map::find($this->id($request));
+        return (new Map())->getConnection()->transaction(fn () => $this->update($request), 3);
+    }
+
+    private function update(Request $request): Response
+    {
+        $map = Map::query()->lockForUpdate()->find($this->id($request));
         if (!$map) return $this->error('Карта не найдена', 404);
         $data = $this->data($request);
         if (array_key_exists('gridColor', $data)) {
@@ -50,6 +56,13 @@ class UpdateMapController extends ApiController implements RequestHandlerInterfa
             if (array_key_exists($field, $data)) {
                 if (!is_bool($data[$field])) return $this->error('Неверное значение переключателя');
                 $map->$column = $data[$field];
+            }
+        }
+        if (array_key_exists('requiresMoveApproval', $data)) {
+            if (!is_bool($data['requiresMoveApproval'])) return $this->error('Неверный режим перемещения');
+            $map->requires_move_approval = $data['requiresMoveApproval'];
+            if ($map->isDirty('requires_move_approval')) {
+                TokenMoveRequest::query()->where('map_id', $map->id)->delete();
             }
         }
         $map->save();

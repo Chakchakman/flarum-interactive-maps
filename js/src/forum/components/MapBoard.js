@@ -143,7 +143,7 @@ export default class MapBoard extends Component {
   }
 
   view() {
-    const { map, metrics, gridPatternId, canMoveToken, onTokenPointerDown, readOnly } = this.attrs;
+    const { map, metrics, gridPatternId, canMoveToken, onTokenPointerDown, readOnly, movePreview } = this.attrs;
     const { gridColor, gridLineWidth } = gridStyle(map);
     const patternId = gridPatternId || this.patternId;
     const layout = this.currentLayout();
@@ -206,6 +206,14 @@ export default class MapBoard extends Component {
                 />
               );
             })}
+            {movePreview && <img draggable="false" className="ChakMap-token ChakMap-movePreview"
+              src={movePreview.token.imageUrl} alt={`Цель хода: ${movePreview.token.name}`}
+              style={{
+                left: movePreview.request.x * 100 + '%',
+                top: movePreview.request.y * 100 + '%',
+                width: tokenPixels / metrics.width * 100 + '%',
+                height: tokenPixels / metrics.height * 100 + '%',
+              }} />}
           </div>
         </div>
         <div className="ChakMap-zoom">

@@ -32,6 +32,11 @@ export default class EmbeddedPostMap extends Component {
     this.dragging = null;
     this.moveError = '';
     this.syncError = '';
+    this.reviewError = '';
+    this.reviewing = false;
+    this.moveRequests = [];
+    this.canReview = false;
+    this.previewRequestId = null;
     this.syncEpoch = 0;
     this.serverCanManage = null;
     this.moves = new LatestTokenMoveQueue(
@@ -42,12 +47,23 @@ export default class EmbeddedPostMap extends Component {
           body: resourceBody('chak-tokens', { ...coords, moveVersion: confirmed.moveVersion }),
           errorHandler: () => {},
         });
-        return normalizeToken(response.data);
+        return { ...normalizeToken(response.data), moveRequest: response.meta?.moveRequest };
       },
       {
         onSuccess: (id, saved) => {
           const token = this.map?.tokens.find(item => String(item.id) === String(id));
-          if (token && saved?.moveVersion) token.moveVersion = saved.moveVersion;
+          if (token && saved?.moveVersion) {
+            token.moveVersion = saved.moveVersion;
+            if (saved.moveRequest) {
+              this.map.requiresMoveApproval = true;
+              this.setMoveRequest(saved.moveRequest);
+            }
+            if (this.map.requiresMoveApproval && !this.canManageTokens()
+                && String(this.dragging?.token.id) !== String(id)) {
+              token.x = saved.x;
+              token.y = saved.y;
+            }
+          }
           this.moveError = '';
         },
         onFailure: (id, lastConfirmed, error) => {
@@ -74,7 +90,7 @@ export default class EmbeddedPostMap extends Component {
   oncreate(vnode) {
     super.oncreate(vnode);
     this.syncRegistration = postMapSync().register(this.postId, {
-      isBusy: () => this.loading || !!this.dragging || this.moves.hasPending(),
+      isBusy: () => this.loading || this.reviewing || !!this.dragging || this.moves.hasPending(),
       epoch: () => this.syncEpoch,
       apply: snapshot => this.applySnapshot(snapshot),
       onError: error => {
@@ -124,6 +140,8 @@ export default class EmbeddedPostMap extends Component {
       changed = changed || this.map !== null || !this.unavailable;
       this.map = null;
       this.unavailable = true;
+      this.moveRequests = [];
+      this.canReview = false;
     } else if (!this.map || String(this.map.id) !== String(snapshot.mapId)) {
       this.map = null;
       void this.load(true);
@@ -132,8 +150,16 @@ export default class EmbeddedPostMap extends Component {
     } else {
       const tokens = reconcileTokens(this.map.tokens, snapshot.tokens);
       const canManage = snapshot.canManageMaps === true;
-      changed = changed || tokens !== this.map.tokens || this.serverCanManage !== canManage || this.unavailable;
+      const requiresApproval = snapshot.requiresMoveApproval === true;
+      const canReview = snapshot.canReviewMoves === true;
+      const requests = snapshot.moveRequests ?? [];
+      changed = changed || tokens !== this.map.tokens || this.serverCanManage !== canManage || this.unavailable
+        || this.map.requiresMoveApproval !== requiresApproval || this.canReview !== canReview
+        || JSON.stringify(this.moveRequests) !== JSON.stringify(requests);
       this.map.tokens = tokens;
+      this.map.requiresMoveApproval = requiresApproval;
+      this.moveRequests = requests;
+      this.canReview = canReview;
       this.serverCanManage = canManage;
       this.unavailable = false;
     }
@@ -142,7 +168,7 @@ export default class EmbeddedPostMap extends Component {
 
   async load(silent = false) {
     // An in-flight refresh must not overwrite a local drag or queued write.
-    if (this.loading || this.removed || this.collapsed || this.dragging || this.moves.hasPending()) return;
+    if (this.loading || this.removed || this.collapsed || this.reviewing || this.dragging || this.moves.hasPending()) return;
     this.refreshOnOpen = false;
     const epoch = ++this.syncEpoch;
     this.requested = true;
@@ -158,6 +184,8 @@ export default class EmbeddedPostMap extends Component {
       if (!Array.isArray(result.tokens)) throw new Error('Map tokens were missing');
       if (this.removed || this.syncEpoch !== epoch || this.dragging || this.moves.hasPending()) return;
       this.map = result;
+      this.moveRequests = response.meta?.moveRequests ?? [];
+      this.canReview = response.meta?.canReviewMoves === true;
       this.loadImage(result.backgroundUrl);
     } catch (_error) {
       // Keep forbidden, hidden, deleted or unreachable maps out of the post.
@@ -217,9 +245,13 @@ export default class EmbeddedPostMap extends Component {
   canMoveToken(token) {
     return canDragPostToken({
       actorId: app.session.user?.id(),
-      canManageMaps: this.serverCanManage ?? (app.forum.attribute('canManageChakMaps') === true),
+      canManageMaps: this.canManageTokens(),
       ownerUserId: token.ownerUserId,
     });
+  }
+
+  canManageTokens() {
+    return this.serverCanManage ?? (app.forum.attribute('canManageChakMaps') === true);
   }
 
   detachDragListeners() {
@@ -233,7 +265,7 @@ export default class EmbeddedPostMap extends Component {
   }
 
   beginDrag(event, token) {
-    if (this.dragging || !this.canMoveToken(token) || !this.map) return;
+    if (this.dragging || this.reviewing || !this.canMoveToken(token) || !this.map) return;
     this.syncEpoch += 1;
     event.preventDefault();
     event.stopPropagation();
@@ -287,20 +319,98 @@ export default class EmbeddedPostMap extends Component {
       token.y = snapToCellCenter(token.y, metrics.height, metrics.cell, metrics.offsetY);
     }
 
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
     if (!cancelled && (token.x !== origX || token.y !== origY)) {
+      const target = { x: token.x, y: token.y };
+      if (this.map.requiresMoveApproval && !this.canManageTokens()) {
+        token.x = origX;
+        token.y = origY;
+      }
       this.moves.enqueue(
         token.id,
-        { x: token.x, y: token.y },
+        target,
         { x: origX, y: origY, moveVersion }
       );
     }
+    element.style.left = `${token.x * 100}%`;
+    element.style.top = `${token.y * 100}%`;
     this.requestRedraw();
+  }
+
+  setMoveRequest(request) {
+    this.moveRequests = [...this.moveRequests.filter(item => item.tokenId !== request.tokenId), request];
+  }
+
+  async reviewMove(request, decision) {
+    if (this.reviewing || this.dragging || this.moves.hasPending()) return;
+    this.reviewing = true;
+    this.reviewError = '';
+    this.syncEpoch++;
+    this.requestRedraw();
+    try {
+      const response = await app.request({
+        method: 'PATCH',
+        url: endpoint(`chak-map-embeds/${this.postId}/tokens/${request.tokenId}/move-requests/${request.id}`),
+        body: resourceBody('chak-token-move-requests', { decision }),
+        errorHandler: () => {},
+      });
+      if (!this.map || this.removed) return;
+      const token = normalizeToken(response.data);
+      this.map.tokens = this.map.tokens.map(item => Number(item.id) === token.id ? token : item);
+      this.moveRequests = this.moveRequests.filter(item => item.id !== request.id);
+    } catch (error) {
+      this.reviewError = displayError(error);
+    } finally {
+      this.reviewing = false;
+      if (this.refreshOnOpen && !this.collapsed) void this.load(true);
+      postMapSync().wake();
+      this.requestRedraw();
+    }
+  }
+
+  movePanel(pending, preview) {
+    const actorId = Number(app.session.user?.id());
+    const feedback = { approved: 'Ход подтверждён', rejected: 'Ход отклонён', cancelled: 'Заявка устарела' };
+    return (
+      <>
+        {this.canReview && <section className="ChakMoveReview" aria-label="Заявки на перемещение">
+          <h4>Заявки на перемещение</h4>
+          {pending.length === 0 ? <p className="ChakMaps-muted">Заявок пока нет.</p> : <ul>
+            {pending.map(({ request, token }) => (
+              <li key={request.id}>
+                <strong>{token.name}</strong> {token.ownerUsername && <span>@{token.ownerUsername}</span>}
+                <div className="ChakMoveReview-actions">
+                  <button type="button" className="Button Button--small"
+                    aria-pressed={preview?.request.id === request.id}
+                    onclick={() => { this.previewRequestId = request.id; this.requestRedraw(); }}>Показать цель</button>
+                  <button type="button" className="Button Button--small Button--primary"
+                    disabled={this.reviewing || Number(token.ownerUserId) === actorId}
+                    onclick={() => this.reviewMove(request, 'approve')}>Подтвердить</button>
+                  <button type="button" className="Button Button--small" disabled={this.reviewing}
+                    onclick={() => this.reviewMove(request, 'reject')}>Отклонить</button>
+                </div>
+              </li>
+            ))}
+          </ul>}
+          {this.reviewError && <p className="ChakMaps-error" role="alert">{this.reviewError}</p>}
+        </section>}
+        {this.moveRequests.map(request => {
+          const token = this.map.tokens.find(item => Number(item.id) === request.tokenId);
+          if (!token || Number(token.ownerUserId) !== actorId) return null;
+          const message = request.status === 'pending' ? 'Ход ждёт подтверждения' : feedback[request.status];
+          return <p key={request.id} className="ChakMaps-muted" role="status">{token.name} · {message}</p>;
+        })}
+      </>
+    );
   }
 
   view() {
     const map = this.map;
+    const pending = map?.requiresMoveApproval ? this.moveRequests.flatMap(request => {
+      if (request.status !== 'pending') return [];
+      const token = map.tokens.find(item => Number(item.id) === request.tokenId);
+      return token ? [{ request, token }] : [];
+    }) : [];
+    const preview = pending.find(item => item.request.id === this.previewRequestId) ?? pending[0];
     return (
       <section className={'ChakMapEmbed' + (this.collapsed ? ' ChakMapEmbed--collapsed' : '')} aria-label="Интерактивная карта">
         <div className="ChakMapEmbed-heading">
@@ -322,13 +432,18 @@ export default class EmbeddedPostMap extends Component {
             <button type="button" className="Button Button--link Button--small"
               onclick={() => this.load()}>Обновить карту</button>
             <MapBoard map={map}
+              movePreview={preview}
               metrics={gridMetrics(map.gridSize, map.gridOffsetX, map.gridOffsetY, this.imageDimensions)}
               invalidateParent={() => this.attrs.invalidateParent?.()}
               canMoveToken={(token) => this.canMoveToken(token)}
               onTokenPointerDown={(event, token) => this.beginDrag(event, token)} />
             {this.syncError && <p className="ChakMaps-muted" role="status">{this.syncError}</p>}
             {this.moveError && <p className="ChakMaps-error">{this.moveError}</p>}
-            <p className="ChakMaps-muted">Перетаскивайте свою фишку. Для остальных фишек доступен только просмотр.</p>
+            <p className="ChakMaps-muted">{map.requiresMoveApproval && !this.canManageTokens()
+              ? 'Перетащите свою фишку, чтобы отправить ход на подтверждение.'
+              : this.canManageTokens() ? 'Перетаскивайте фишки, чтобы изменить их положение.'
+                : 'Перетаскивайте свою фишку. Для остальных фишек доступен только просмотр.'}</p>
+            {map.requiresMoveApproval && this.movePanel(pending, preview)}
           </>
         )}
         </>}

@@ -35,6 +35,7 @@ export default class MapPage extends Page {
     this.error = '';
     this.exportMessage = '';
     this.uploadingBackground = false;
+    this.changingMoveMode = false;
     this.tokenName = '';
     this.tokenImageUrl = '';
     this.tokenFile = null;
@@ -164,7 +165,8 @@ export default class MapPage extends Page {
   }
 
   hasPendingLocalChanges() {
-    return this.uploadingBackground || !!this.dragging || this.moves.hasPending() || this.gridUpdates.hasPending();
+    return this.uploadingBackground || this.changingMoveMode || !!this.dragging
+      || this.moves.hasPending() || this.gridUpdates.hasPending();
   }
 
   async refresh(silent = false) {
@@ -308,6 +310,27 @@ export default class MapPage extends Page {
     m.redraw();
   }
 
+  async saveMoveMode(requiresMoveApproval) {
+    if (!this.canManage || !this.map || this.changingMoveMode) return;
+    this.changingMoveMode = true;
+    ++this.localRevision;
+    this.error = '';
+    try {
+      const response = await app.request({
+        method: 'PATCH',
+        url: endpoint(`chak-maps/${this.mapId}`),
+        body: resourceBody('chak-maps', { requiresMoveApproval }),
+        errorHandler: () => {},
+      });
+      if (!this.removed) this.map.requiresMoveApproval = normalizeMapResponse(response).requiresMoveApproval;
+    } catch (error) {
+      this.error = 'Не удалось сохранить режим перемещения: ' + displayError(error);
+    } finally {
+      this.changingMoveMode = false;
+      if (!this.removed) m.redraw();
+    }
+  }
+
   async addToken(event) {
     event.preventDefault();
     if (this.adding) return;
@@ -432,6 +455,19 @@ export default class MapPage extends Page {
             </section>
             {this.canManage && (
               <>
+                <section className="ChakMaps-panel">
+                  <h3>Перемещение фишек</h3>
+                  <label for="chak-move-mode">Режим перемещения игроков</label>
+                  <select id="chak-move-mode" className="FormControl" disabled={this.changingMoveMode}
+                    value={map.requiresMoveApproval ? 'review' : 'free'}
+                    onchange={event => this.saveMoveMode(event.target.value === 'review')}>
+                    <option value="free">Свободное перемещение</option>
+                    <option value="review">С подтверждением модератора</option>
+                  </select>
+                  {this.changingMoveMode
+                    ? <p role="status">Сохраняем режим…</p>
+                    : <p className="ChakMaps-muted">При смене режима открытые заявки снимаются.</p>}
+                </section>
                 <section className="ChakMaps-panel">
                   <h3>Настройки сетки</h3>
                   <label for="chak-grid-color">Цвет сетки</label>
