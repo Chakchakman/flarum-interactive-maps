@@ -58,7 +58,7 @@ export default class EmbeddedPostMap extends Component {
               this.map.requiresMoveApproval = true;
               this.setMoveRequest(saved.moveRequest);
             }
-            if (this.map.requiresMoveApproval && !this.canManageTokens()
+            if ((saved.moveRequest || (this.map.requiresMoveApproval && !this.canManageTokens()))
                 && String(this.dragging?.token.id) !== String(id)) {
               token.x = saved.x;
               token.y = saved.y;
