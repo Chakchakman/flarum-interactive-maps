@@ -1,7 +1,8 @@
 
 {
   "name": "chakchakman/flarum-interactive-maps",
-  "description": "Interactive tabletop maps and controlled character tokens for Flarum",
+  "description": "Interactive tabletop RPG maps inside Flarum discussions, with square grids, assigned tokens and synchronized movement",
+  "keywords": ["flarum", "flarum-extension", "tabletop", "rpg", "maps"],
   "type": "flarum-extension",
   "license": "MIT",
   "homepage": "https://github.com/Chakchakman/flarum-interactive-maps",
@@ -17,7 +18,8 @@
     "issues": "https://github.com/Chakchakman/flarum-interactive-maps/issues"
   },
   "require": {
-    "flarum/core": "^2.0"
+    "flarum/core": "^2.0",
+    "intervention/image": "^3.11"
   },
   "autoload": {
     "psr-4": {
@@ -26,7 +28,7 @@
   },
   "extra": {
     "flarum-extension": {
-      "title": "Interactive Maps (DEV)",
+      "title": "Interactive Maps",
       "icon": {
         "name": "fas fa-map-marked-alt",
         "backgroundColor": "#36465d",
