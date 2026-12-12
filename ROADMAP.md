@@ -3,7 +3,12 @@
 Status: working plan, agreed 2026-10-20. Versions are milestones, not release dates.
 **Rule:** no release is tagged until its acceptance checks pass on Flarum 2.x. No schema migrations without a database backup.
 
-## Current priorities — 2026-12-04
+## Current priorities — 2026-12-12
+
+- **v0.3.0:** first stable release, with the cumulative v0.3 features and verified Composer installation. [Release PR](https://github.com/Chakchakman/flarum-interactive-maps/pull/25) · [Release checks](docs/RELEASE-CHECKLIST.md)
+- **v0.4:** spell area previews and a distance ruler have browser coverage in their development branches. Map markers are next. [Area previews](https://github.com/Chakchakman/flarum-interactive-maps/pull/23) · [Distance ruler](https://github.com/Chakchakman/flarum-interactive-maps/pull/24)
+
+## Release preparation snapshot — 2026-12-04
 
 The owner passed the supplied Alpha.7 picker/composer/owner-search, presentation and player-permission checks on code `28bff5e`. Grid schema upgrade completed after a fresh backup. Automatic baseline: 43 JS tests, 14 browser scenarios and PHP/CI checks on `ca60b9e`; explicit GM grants, core private/hidden scopes, custom extension scopers and multiple embeds passed automatically. This is lab acceptance of the named scenarios, not release/merge authorization.
 
