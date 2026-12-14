@@ -485,3 +485,12 @@
   .ChakImageUpload > .Button { min-height: 38px; font-size: 14px; }
 }
 .MapImageModal-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+@media (max-width: 399px) {
+  .MapImageModal-body .FormControl::placeholder { font-size: 13px; }
+}
+@media (max-width: 359px) {
+  .MapImageModal .MapImageModal-body {
+    padding-inline: 14px;
+    .FormControl { padding-inline: 10px; }
+  }
+}

@@ -38,6 +38,14 @@ test('catalog create dialog is shared by the toolbar and one centered plus below
   await open.click();
   await expect(dialog.getByRole('heading', { name: 'Новая карта' })).toBeVisible();
   await expect(dialog.locator('#chak-map-title')).toBeFocused();
+  // A placeholder can be clipped even when the input itself fits the viewport.
+  const hintFits = await dialog.getByPlaceholder('Введите URL-адрес изображения').evaluate(input => {
+    const text = document.createElement('canvas').getContext('2d');
+    const style = getComputedStyle(input);
+    text.font = getComputedStyle(input, '::placeholder').font || style.font;
+    return text.measureText(input.placeholder).width <= input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  });
+  expect(hintFits).toBe(true);
   await dialog.locator('#chak-map-title').fill('Отменить');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
