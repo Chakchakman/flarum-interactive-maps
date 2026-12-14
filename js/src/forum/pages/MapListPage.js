@@ -1,4 +1,5 @@
-import ImageUploadInput from '../components/ImageUploadInput';
+import MapImageModal from '../components/MapImageModal';
+import Button from 'flarum/common/components/Button';
 import Page from 'flarum/common/components/Page';
 import Link from 'flarum/common/components/Link';
 import { endpoint, displayError } from '../api';
@@ -10,11 +11,7 @@ export default class MapListPage extends Page {
     this.maps = [];
     this.canManage = false;
     this.loading = true;
-    this.title = '';
-    this.backgroundUrl = '';
-    this.imageFile = null;
     this.error = '';
-    this.creating = false;
     this.deletingIds = new Set();
     this.staffAllowed = app.forum.attribute('canManageChakMaps') === true;
     if (this.staffAllowed) this.load();
@@ -38,34 +35,31 @@ export default class MapListPage extends Page {
     }
   }
 
-  async create(event) {
-    event.preventDefault();
-    if (this.creating) return;
-    if (this.imageFile && this.imageFile.size > 10 * 1024 * 1024) { this.error = 'Изображение: не более 10 МиБ.'; return; }
-    this.creating = true;
-    this.error = '';
-    try {
-      let upload;
-      if (this.imageFile) {
-        upload = new FormData(); upload.append('title', this.title.trim()); upload.append('image', this.imageFile);
-      }
-      const result = await app.request({
-        method: 'POST',
-        url: endpoint('chak-maps'),
-        body: upload || resourceBody('chak-maps', {
-          title: this.title.trim(),
-          backgroundUrl: this.backgroundUrl.trim(),
-        }),
-        ...(upload ? { serialize: value => value } : {}),
-        errorHandler: () => {},
-      });
-      m.route.set(app.route('chak.map', { id: normalizeMap(result.data).id }));
-    } catch (error) {
-      this.error = displayError(error);
-    } finally {
-      this.creating = false;
-      m.redraw();
+  openCreate() {
+    if (!this.canManage || app.modal.isModalOpen()) return;
+    app.modal.show(MapImageModal, {
+      mode: 'map',
+      onSave: data => this.create(data),
+      onSaved: id => m.route.set(app.route('chak.map', { id })),
+    });
+  }
+
+  async create({ name: title, imageUrl: backgroundUrl, file }) {
+    if (!this.canManage) throw new Error('Нет прав на создание карты.');
+    let body;
+    if (file) {
+      body = new FormData();
+      body.append('title', title);
+      body.append('image', file);
+    } else {
+      body = resourceBody('chak-maps', { title, backgroundUrl });
     }
+    const result = await app.request({
+      method: 'POST', url: endpoint('chak-maps'), body,
+      ...(file ? { serialize: value => value } : {}),
+      errorHandler: () => {},
+    });
+    return normalizeMap(result.data).id;
   }
 
   async deleteMap(map) {
@@ -92,6 +86,28 @@ export default class MapListPage extends Page {
     }
   }
 
+  card(map) {
+    const deleting = this.deletingIds.has(map.id);
+    return <li className="ChakMaps-cardRow" key={map.id}>
+      <div className="ChakMaps-cardFrame">
+        <Link className="ChakMaps-card" href={app.route('chak.map', { id: map.id })}>
+          <img className="ChakMaps-cardThumb" src={map.backgroundUrl} loading="lazy" decoding="async" alt="" />
+          <span className="ChakMaps-cardInfo">
+            <strong>{map.title}</strong>
+            <span className="ChakMaps-muted">Карта #{map.id} · сетка {map.gridSize} px</span>
+          </span>
+        </Link>
+        {this.canManage && <Button className="Button Button--icon ChakMaps-deleteButton" icon="fas fa-trash-alt"
+          aria-label={`Удалить карту «${map.title}» (#${map.id})`} title={`Удалить карту #${map.id} и все её фишки`}
+          loading={deleting} disabled={deleting} onclick={() => this.deleteMap(map)} />}
+      </div>
+      {this.canManage && <button className="ChakMaps-addButton" type="button" aria-haspopup="dialog"
+        aria-label="Создать новую карту" title="Создать карту" onclick={() => this.openCreate()}>
+        <span aria-hidden="true">+</span>
+      </button>}
+    </li>;
+  }
+
   view() {
     if (!this.staffAllowed) {
       return <div className="container ChakMaps-page">
@@ -104,50 +120,13 @@ export default class MapListPage extends Page {
       <div className="container ChakMaps-page">
         <div className="ChakMaps-heading">
           <h1>🗺 Игровые карты</h1>
-          <p>Форумный тактический стол: изображение, сетка и фишки игроков.</p>
+          {this.canManage && <Button className="Button Button--primary" icon="fas fa-plus"
+            aria-haspopup="dialog" onclick={() => this.openCreate()}>Создать карту</Button>}
         </div>
-        {this.error && <p className="ChakMaps-error">{this.error}</p>}
-        {this.loading ? <p>Загрузка…</p> : (
-          <div className="ChakMaps-layout">
-            <div className="ChakMaps-list">
-              {!this.maps.length && <div className="ChakMaps-empty">Пока нет ни одной карты. Создай первую справа.</div>}
-              {this.maps.map((map) => (
-                <div className="ChakMaps-cardRow" key={map.id}>
-                  <Link className="ChakMaps-card" href={app.route('chak.map', { id: map.id })}>
-                    <img className="ChakMaps-cardThumb" src={map.backgroundUrl}
-                      loading="lazy" decoding="async" alt="" />
-                    <div>
-                      <strong>{map.title}</strong>
-                      <div className="ChakMaps-muted">Карта #{map.id} · сетка {map.gridSize}px</div>
-                    </div>
-                  </Link>
-                  {this.canManage && (
-                    <button type="button" className="Button Button--danger ChakMaps-deleteButton"
-                      disabled={this.deletingIds.has(map.id)}
-                      title={`Удалить карту #${map.id} и все её фишки`}
-                      onclick={() => this.deleteMap(map)}>
-                      {this.deletingIds.has(map.id) ? 'Удаление…' : 'Удалить'}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-            {this.canManage && (
-              <form className="ChakMaps-panel" onsubmit={this.create.bind(this)}>
-                <h3>Новая карта</h3>
-                <label for="chak-map-title">Название</label>
-                <input id="chak-map-title" className="FormControl" required disabled={this.creating} maxlength="160" value={this.title} oninput={(event) => this.title = event.target.value} placeholder="введите название карты" />
-                <label for="chak-map-background-url">Адрес фонового изображения</label>
-                <input id="chak-map-background-url" className="FormControl" required={!this.imageFile} disabled={this.creating || !!this.imageFile} value={this.backgroundUrl} oninput={(event) => this.backgroundUrl = event.target.value} placeholder="https://example.com/map.jpg" />
-                <label for="chak-map-background-file">Или загрузите изображение с устройства</label>
-                <ImageUploadInput id="chak-map-background-file" pasteLabel="Вставить изображение карты из буфера" selectedFile={this.imageFile} disabled={this.creating}
-                  onSelect={file => { this.imageFile = file; this.error = ''; }} />
-                <p className="ChakMaps-muted">PNG или JPEG, до 10 МиБ, 8192 px по стороне и 16 мегапикселей. Действуют также лимиты сервера.</p>
-                <button type="submit" className="Button Button--primary" disabled={this.creating}>{this.creating ? 'Создание…' : 'Создать карту'}</button>
-              </form>
-            )}
-          </div>
-        )}
+        {this.error && <p className="ChakMaps-error" role="alert">{this.error}</p>}
+        {this.loading ? <p>Загрузка…</p> : this.maps.length
+          ? <ul className="ChakMaps-list">{this.maps.map(map => this.card(map))}</ul>
+          : !this.error && <p className="ChakMaps-empty">Пока нет ни одной карты.</p>}
       </div>
     );
   }

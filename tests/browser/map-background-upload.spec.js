@@ -13,6 +13,7 @@ async function upload(page, path, file, fields = {}, status = 200) {
 test('create from a device file, replace with JPEG and retry a rejected file without changing tokens or grid', async ({ page }) => {
   await login(page); await mapImage(page); const png = await raster(page); const jpeg = await raster(page, 'image/jpeg');
   await page.goto('/maps');
+  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
   await expect(page.getByPlaceholder('введите название карты', { exact: true })).toBeVisible();
   await page.locator('#chak-map-title').fill('Device map ' + Date.now());
   await page.locator('#chak-map-background-file').setInputFiles(png);
@@ -20,7 +21,7 @@ test('create from a device file, replace with JPEG and retry a rejected file wit
   await page.getByRole('button', { name: 'Убрать выбранный файл', exact: true }).click();
   await expect(page.locator('#chak-map-background-url')).toBeEnabled();
   await page.locator('#chak-map-background-file').setInputFiles(png);
-  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Создать карту', exact: true }).click();
   await page.waitForURL(/\/maps\/\d+$/);
   const mapId = new URL(page.url()).pathname.split('/').pop();
   const first = await api(page, 'GET', 'chak-maps/' + mapId);
@@ -91,18 +92,20 @@ test('invalid create does not publish a partial map; an upload network error pre
   const title = 'Rejected image ' + Date.now();
   await upload(page, 'chak-maps', { name: 'fake.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not JPEG') }, { title }, 422);
   expect((await api(page, 'GET', 'chak-maps')).data.some(map => map.attributes.title === title)).toBe(false);
-  await page.goto('/maps'); await page.locator('#chak-map-title').fill(title);
+  await page.goto('/maps');
+  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.locator('#chak-map-title').fill(title);
   await page.locator('#chak-map-background-file').setInputFiles(png);
   let failures = 0;
   await page.route('**/api/chak-maps', async route => {
     if (route.request().method() === 'POST' && failures++ === 0) await route.fulfill({ status: 503, contentType: 'application/json', body: '{"errors":[{"detail":"Temporary upload failure"}]}' });
     else await route.continue();
   });
-  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Создать карту', exact: true }).click();
   await expect(page.locator('.ChakMaps-error')).toContainText('Temporary upload failure');
   await expect(page.locator('#chak-map-title')).toHaveValue(title);
   await expect(page.locator('#chak-map-background-file').locator('..')).toContainText(png.name);
-  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Создать карту', exact: true }).click();
   await page.waitForURL(/\/maps\/\d+$/);
   expect(failures).toBe(2);
 });

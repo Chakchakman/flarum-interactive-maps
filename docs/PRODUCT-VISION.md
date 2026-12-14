@@ -117,3 +117,7 @@ Readers of an attached map with a visible grid can place two points with a click
 In the staff editor, directly draw rectangles for layers and fog. Keep two-corner and percentage entry, and allow renaming from the canvas and item list. Only saving publishes the draft. A 90° turn fits the board and changes the shared map orientation. Image-space coordinates remain authoritative for tokens, fog masks, labels, grid alignment and movement requests. The post is a play surface with upright text and no scene-edit controls.
 
 Keep the sidebar compact. Open background sources from one button and the creation form from the token list. The uploaded map itself supplies the fog mask. Show the upload guidance only when the server lacks the private background. Staff can drag a label to move its marker, click to edit its name and change its size in the layer editor. Players see the published label at its saved size.
+
+### Map catalog · 2026-12-15
+
+Staff can open a blank creation dialog from the catalog header or the plus centered below each card. Both actions create an independent map. The card opens the editor. A separate trash button inside the card asks for confirmation with the map name and ID and keeps the user in the catalog.

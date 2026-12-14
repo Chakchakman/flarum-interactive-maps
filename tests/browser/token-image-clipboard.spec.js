@@ -48,11 +48,13 @@ test('token file creation and replacement preserve ownership, coordinates and mo
 
 test('real clipboard button and Ctrl+V work for maps and tokens; denied reads offer fallback and ordinary text paste is untouched', async ({ page }) => {
   await login(page); const file = await rasterFile(page);
-  await page.goto('/maps'); await page.locator('#chak-map-title').fill('Clipboard map ' + Date.now());
+  await page.goto('/maps');
+  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.locator('#chak-map-title').fill('Clipboard map ' + Date.now());
   await clipboardImage(page, file);
   await uploader(page, 'chak-map-background-file').getByRole('button', { name: 'Вставить изображение из буфера', exact: true }).click();
   await expect(uploader(page, 'chak-map-background-file')).toContainText('clipboard.png');
-  await page.getByRole('button', { name: 'Создать карту', exact: true }).click(); await page.waitForURL(/\/maps\/\d+$/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Создать карту', exact: true }).click(); await page.waitForURL(/\/maps\/\d+$/);
   await page.getByRole('region', { name: 'Фишки', exact: true }).getByRole('button', { name: 'Добавить фишку' }).click();
   await page.locator('#chak-token-name').fill('Pasted token');
   const paste = page.getByRole('textbox', { name: 'Вставить изображение новой фишки из буфера', exact: true });
