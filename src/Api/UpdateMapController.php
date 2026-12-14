@@ -44,6 +44,12 @@ class UpdateMapController extends ApiController implements RequestHandlerInterfa
             if (!$this->url($data['backgroundUrl'])) return $this->error('Неверная ссылка на фон');
             $map->background_url = $data['backgroundUrl'];
         }
+        if (array_key_exists('rotation', $data)) {
+            if (!in_array($data['rotation'], [0, 90, 180, 270], true)) {
+                return $this->error('Допустимый угол поворота — 0°, 90°, 180° или 270°.');
+            }
+            $map->rotation = $data['rotation'];
+        }
         if (array_key_exists('gridSize', $data)) {
             $size = filter_var($data['gridSize'], FILTER_VALIDATE_INT);
             if ($size === false || $size < 12 || $size > 256) return $this->error('Размер сетки: от 12 до 256 пикселей');

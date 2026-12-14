@@ -1,3 +1,4 @@
+import { dragToken, pointStyle } from '../mapOrientation.mjs';
 import { terminalMoveError } from '../tokenMoveConflict.mjs';
 import ImageUploadInput from '../components/ImageUploadInput';
 import UploadTokenImageModal from '../components/UploadTokenImageModal';
@@ -15,13 +16,13 @@ import { DebouncedGridSaveQueue } from '../gridSaveQueue.mjs';
 import { FALLBACK_IMAGE, gridMetrics, snapToCellCenter, validImageSize } from '../gridGeometry.mjs';
 import MapBoard from '../components/MapBoard';
 import MapSceneEditor from '../components/MapSceneEditor';
+import { SceneEditor } from '../sceneEditor.mjs';
 import TokenPresentationModal from '../components/TokenPresentationModal';
 import { mapEmbedCode } from '../mapEmbedCode.mjs';
 import TokenOwnerInput from '../components/TokenOwnerInput';
 import AssignTokenOwnerModal from '../components/AssignTokenOwnerModal';
 import { gridStyle } from '../gridStyle.mjs';
 
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const GRID_FIELDS = ['gridSize', 'gridOffsetX', 'gridOffsetY', 'gridEnabled', 'snapToGrid', 'gridColor', 'gridLineWidth'];
 const gridSettings = (map) => Object.fromEntries(GRID_FIELDS.map((key) => [key, map[key]]));
 let nextPatternId = 0;
@@ -38,6 +39,10 @@ export default class MapPage extends Page {
     this.exportMessage = '';
     this.uploadingBackground = false;
     this.changingMoveMode = false;
+    this.rotating = false;
+    this.sceneEditor = new SceneEditor((items, version) => this.saveScene(items, version), () => {
+      if (!this.removed) m.redraw();
+    });
     this.tokenName = '';
     this.tokenImageUrl = '';
     this.tokenFile = null;
@@ -167,7 +172,8 @@ export default class MapPage extends Page {
   }
 
   hasPendingLocalChanges() {
-    return this.uploadingBackground || this.changingMoveMode || this.savingScene || !!this.dragging
+    return this.uploadingBackground || this.rotating || this.changingMoveMode || this.sceneEditor.saving
+      || !!this.sceneEditor.placement?.drag || !!this.dragging
       || this.moves.hasPending() || this.gridUpdates.hasPending();
   }
 
@@ -251,6 +257,7 @@ export default class MapPage extends Page {
     this.localRevision += 1;
     const rect = event.currentTarget.closest('.ChakMap-canvas').getBoundingClientRect();
     this.dragging = {
+      angle: this.map.rotation,
       token, element: event.currentTarget, rect,
       pointerId: event.pointerId, origX: token.x, origY: token.y, moveVersion: token.moveVersion,
     };
@@ -259,11 +266,7 @@ export default class MapPage extends Page {
 
   move(event) {
     if (!this.dragging || event.pointerId !== this.dragging.pointerId) return;
-    const { token, element, rect } = this.dragging;
-    token.x = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    token.y = clamp((event.clientY - rect.top) / rect.height, 0, 1);
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
+    dragToken(this.dragging, event);
   }
 
   end(event) {
@@ -278,8 +281,7 @@ export default class MapPage extends Page {
       token.x = snapToCellCenter(token.x, metrics.width, metrics.cell, metrics.offsetX);
       token.y = snapToCellCenter(token.y, metrics.height, metrics.cell, metrics.offsetY);
     }
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
+    Object.assign(element.style, pointStyle(token, this.map.rotation));
     this.localRevision += 1;
     this.moves.enqueue(
       token.id,
@@ -312,6 +314,29 @@ export default class MapPage extends Page {
     m.redraw();
   }
 
+  async rotateMap(step) {
+    if (!this.canManage || this.hasPendingLocalChanges() || this.sceneEditor.draft) return;
+    this.rotating = true;
+    ++this.localRevision;
+    this.error = '';
+    try {
+      const rotation = ((this.map.rotation ?? 0) + step + 360) % 360;
+      const response = await app.request({
+        method: 'PATCH', url: endpoint(`chak-maps/${this.mapId}`),
+        body: resourceBody('chak-maps', { rotation }), errorHandler: () => {},
+      });
+      if (!this.removed) {
+        this.map.rotation = normalizeMapResponse(response).rotation;
+        this.lastRemoteSnapshot = null;
+      }
+    } catch (error) {
+      this.error = 'Не удалось повернуть карту. ' + displayError(error);
+    } finally {
+      this.rotating = false;
+      if (!this.removed) m.redraw();
+    }
+  }
+
   async saveMoveMode(requiresMoveApproval) {
     if (!this.canManage || !this.map || this.changingMoveMode) return;
     this.changingMoveMode = true;
@@ -334,21 +359,17 @@ export default class MapPage extends Page {
   }
 
   async saveScene(scene, sceneVersion) {
-    this.savingScene = true;
+    if (!this.canManage) throw new Error('Нет доступа к редактору карты.');
     ++this.localRevision;
-    try {
-      const response = await app.request({
-        method: 'PATCH', url: endpoint(`chak-maps/${this.mapId}`),
-        body: resourceBody('chak-maps', { scene, sceneVersion }),
-        errorHandler: () => {},
-      });
-      if (this.removed) return;
-      const updated = normalizeMapResponse(response);
-      this.map.scene = updated.scene;
-      this.map.sceneVersion = updated.sceneVersion;
-    } finally {
-      this.savingScene = false;
-    }
+    const response = await app.request({
+      method: 'PATCH', url: endpoint(`chak-maps/${this.mapId}`),
+      body: resourceBody('chak-maps', { scene, sceneVersion }),
+      errorHandler: () => {},
+    });
+    if (this.removed) return;
+    const updated = normalizeMapResponse(response);
+    this.map.scene = updated.scene;
+    this.map.sceneVersion = updated.sceneVersion;
   }
 
   async addToken(event) {
@@ -446,8 +467,10 @@ export default class MapPage extends Page {
         {this.error && <p className="ChakMaps-error">{this.error}</p>}
         <div className="ChakMap-layout">
           <div className="ChakMap-stage">
-            <MapBoard map={map} metrics={metrics} readOnly={this.uploadingBackground} gridPatternId={this.gridPatternId}
-              onScenePoint={this.scenePick}
+            <MapBoard map={map} metrics={metrics} readOnly={this.uploadingBackground || this.rotating} gridPatternId={this.gridPatternId}
+              editor={this.canManage ? this.sceneEditor : null}
+              onRotate={this.canManage ? step => this.rotateMap(step) : null}
+              rotationDisabled={this.hasPendingLocalChanges() || !!this.sceneEditor.draft}
               canMoveToken={(token) => this.isMine(token)}
               onTokenPointerDown={(event, token) => this.begin(event, token)} />
             <p className="ChakMaps-muted">Редактор для мастеров: перемещайте фишки и назначайте владельцев. Игроки управляют своими фишками в сообщениях обсуждений.</p>
@@ -479,8 +502,7 @@ export default class MapPage extends Page {
             </section>
             {this.canManage && (
               <>
-                <MapSceneEditor map={map} save={(scene, version) => this.saveScene(scene, version)}
-                  pickPoint={handler => { this.scenePick = handler; }} />
+                <MapSceneEditor map={map} editor={this.sceneEditor} />
                 <section className="ChakMaps-panel">
                   <h3>Перемещение фишек</h3>
                   <label for="chak-move-mode">Режим перемещения игроков</label>

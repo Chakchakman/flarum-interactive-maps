@@ -82,6 +82,7 @@ abstract class ApiController
             $background .= '?postId='.$embed->post_id.'&scene='.MapScene::fogVersion($fog).($canManage ? '&staff=1' : '');
         }
         return [
+            'rotation' => (int) ($map->rotation ?? 0),
             'scene' => $canManage ? ($map->scene ?? []) : MapScene::publicItems($map, $fog),
             'backgroundUrl' => $background,
         ];
@@ -176,6 +177,7 @@ abstract class ApiController
             'gridEnabled' => (bool) $map->grid_enabled,
             'snapToGrid' => (bool) $map->snap_to_grid,
             'requiresMoveApproval' => (bool) $map->requires_move_approval,
+            'rotation' => (int) ($map->rotation ?? 0),
             'scene' => $map->scene ?? [],
             'sceneVersion' => MapScene::version($map),
         ];

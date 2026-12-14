@@ -1,3 +1,4 @@
+import { dragToken, pointStyle } from '../mapOrientation.mjs';
 import { reconcileTokens } from '../reconcileTokens.mjs';
 import { terminalMoveError } from '../tokenMoveConflict.mjs';
 import Component from 'flarum/common/Component';
@@ -157,6 +158,7 @@ export default class EmbeddedPostMap extends Component {
       const canReview = snapshot.canReviewMoves === true;
       const requests = snapshot.moveRequests ?? [];
       const scene = snapshot.scene ?? [];
+      const rotation = snapshot.rotation ?? 0;
       const background = snapshot.backgroundUrl ?? this.map.backgroundUrl;
       const canAssign = this.session.canAssign && canManage;
       const session = {
@@ -171,10 +173,11 @@ export default class EmbeddedPostMap extends Component {
         || JSON.stringify(this.moveRequests) !== JSON.stringify(requests)
         || JSON.stringify(this.session) !== JSON.stringify(session)
         || JSON.stringify(this.map.scene) !== JSON.stringify(scene)
-        || this.map.backgroundUrl !== background;
+        || this.map.rotation !== rotation || this.map.backgroundUrl !== background;
       this.map.tokens = tokens;
       this.map.backgroundUrl = background;
       this.map.scene = scene;
+      this.map.rotation = rotation;
       this.loadImage(background);
       this.map.requiresMoveApproval = requiresApproval;
       this.moveRequests = requests;
@@ -295,6 +298,7 @@ export default class EmbeddedPostMap extends Component {
     const rect = event.currentTarget.closest('.ChakMap-canvas')?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return;
     this.dragging = {
+      angle: this.map.rotation,
       token,
       pointerId: event.pointerId,
       element: event.currentTarget,
@@ -314,11 +318,7 @@ export default class EmbeddedPostMap extends Component {
 
   moveDrag(event) {
     if (!this.dragging || event.pointerId !== this.dragging.pointerId) return;
-    const { token, element, rect } = this.dragging;
-    token.x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    token.y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
+    dragToken(this.dragging, event);
   }
 
   endDrag(event, cancelled) {
@@ -354,8 +354,7 @@ export default class EmbeddedPostMap extends Component {
         { x: origX, y: origY, moveVersion }
       );
     }
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
+    Object.assign(element.style, pointStyle(token, this.map.rotation));
     this.requestRedraw();
   }
 

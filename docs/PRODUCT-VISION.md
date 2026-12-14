@@ -111,3 +111,7 @@ On an attached map with a loaded background and visible grid, any authorized rea
 ## v0.4 — distance ruler
 
 Readers of an attached map with a visible grid can place two points with a click, a tap or the keyboard. The ruler displays straight-line distance in grid cells, with up to two decimals. It measures geometric distance and applies the same scale horizontally, vertically and on a diagonal. A third point starts a fresh measurement. The line stays aligned with the map when the reader zooms. Ruler and spell preview share the board and only one is active at a time. The ruler belongs to the reader's current view.
+
+### Scene editing and orientation · 2026-12-15
+
+In the staff editor, directly draw rectangles for layers and fog. Keep two-corner and percentage entry, and allow renaming from the canvas and item list. Only saving publishes the draft. A 90° turn fits the board and changes the shared map orientation. Image-space coordinates remain authoritative for tokens, fog masks, labels, grid alignment and movement requests. The post is a play surface with upright text and no scene-edit controls.

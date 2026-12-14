@@ -15,6 +15,10 @@ Status: working plan, agreed 2026-10-20. Versions are milestones, not release da
 
 Player moves can be immediate or moderator-approved per map. Mobile board navigation supports pan and pinch in gesture mode. The provisional presence indicator remains a follow-up. The owner will review the integrated build before publishing v1.0.0. [Version history](CHANGELOG.md)
 
+### Editor follow-up for owner review · 2026-12-15
+
+The test branch after RC1 adds drag selection for fog and overlays, direct editing of names, and shared 90° rotation with automatic fit. The [acceptance checklist](docs/QA-v1.0.md) covers these separately from the original RC1.
+
 ## Release preparation snapshot — 2026-12-04
 
 The owner passed the supplied Alpha.7 picker/composer/owner-search, presentation and player-permission checks on code `28bff5e`. Grid schema upgrade completed after a fresh backup. Automatic baseline: 43 JS tests, 14 browser scenarios and PHP/CI checks on `ca60b9e`; explicit GM grants, core private/hidden scopes, custom extension scopers and multiple embeds passed automatically. This is lab acceptance of the named scenarios, not release/merge authorization.

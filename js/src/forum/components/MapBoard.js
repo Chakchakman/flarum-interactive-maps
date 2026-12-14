@@ -3,6 +3,8 @@ import { viewportLayout, clampZoom, DEFAULT_ZOOM, mapImagePoint, clampMapPointTo
 import { gridStyle, GRID_OPACITY } from '../gridStyle.mjs';
 import { spellAreaGeometry } from '../spellArea.mjs';
 import { rulerGeometry } from '../mapRuler.mjs';
+import { displayMetrics, pointStyle } from '../mapOrientation.mjs';
+import { draftCaption, placementSurface, sceneDraft, sceneItems } from './SceneTools';
 
 let patternSequence = 0;
 const SPELL_SHAPES = { circle: 'Круг', square: 'Квадрат', cone: 'Конус' };
@@ -103,7 +105,7 @@ export default class MapBoard extends Component {
   }
 
   currentLayout() {
-    const { metrics } = this.attrs;
+    const metrics = displayMetrics(this.attrs.metrics, this.attrs.map.rotation);
     return viewportLayout(
       metrics.width, metrics.height,
       this.viewportWidth, this.viewportHeight,
@@ -237,7 +239,7 @@ export default class MapBoard extends Component {
     this.touches.set(event.pointerId, this.touchPosition(event));
     const target = this.touchFrame();
     const origin = this.touchOrigin;
-    const { metrics } = this.attrs;
+    const metrics = displayMetrics(this.attrs.metrics, this.attrs.map.rotation);
     if (origin.span > 0) {
       this.zoom = clampZoom(Math.round(origin.zoom * target.span / origin.span / 10) * 10);
     }
@@ -350,7 +352,18 @@ export default class MapBoard extends Component {
   }
 
   view() {
-    const { map, metrics, gridPatternId, canMoveToken, onTokenPointerDown, readOnly, movePreview, onScenePoint } = this.attrs;
+    const { map, gridPatternId, canMoveToken, onTokenPointerDown, readOnly, movePreview, editor, onRotate } = this.attrs;
+    const placing = !!editor?.placement;
+    const angle = map.rotation ?? 0;
+    const metrics = displayMetrics(this.attrs.metrics, angle);
+    if (this.angle !== angle) {
+      this.angle = angle;
+      this.zoom = DEFAULT_ZOOM;
+      this.panX = this.panY = 0;
+      this.panDrag = this.mapTool = this.touchOrigin = null;
+      this.releasePanListeners();
+      this.touches.clear();
+    }
     const { gridColor, gridLineWidth } = gridStyle(map);
     const patternId = gridPatternId || this.patternId;
     const layout = this.currentLayout();
@@ -364,7 +377,10 @@ export default class MapBoard extends Component {
       left: layout.left + 'px',
       top: layout.top + 'px',
     } : { width: '100%', height: '100%', left: '0', top: '0' };
-    canvasStyle.backgroundImage = 'url("' + String(map.backgroundUrl || '').replace(/"/g, '%22') + '")';
+    const backgroundImage = 'url("' + String(map.backgroundUrl || '').replace(/"/g, '%22') + '")';
+
+    if (!angle) canvasStyle.backgroundImage = backgroundImage;
+    const swapped = angle === 90 || angle === 270;
 
     // Tokens are sized in source-image pixels to scale *with* the image,
     // not independently with the browser window.
@@ -389,13 +405,13 @@ export default class MapBoard extends Component {
           this.toggleMapTool(tool.kind, layout);
           this.viewport?.parentElement?.querySelector('[data-map-tool="' + tool.kind + '"]')?.focus();
         } : undefined}>
-        <div className={'ChakMap-viewport' + (tool || onScenePoint ? ' is-placing-tool' : canPan ? ' is-pannable' : '')
-            + (this.touchNavigation && !onScenePoint ? ' is-touch-navigating' : '')}
-          onpointerdown={tool || onScenePoint ? undefined : (event) => {
+        <div className={'ChakMap-viewport' + (tool || placing ? ' is-placing-tool' : canPan ? ' is-pannable' : '')
+            + (this.touchNavigation && !placing ? ' is-touch-navigating' : '')}
+          onpointerdown={tool || placing ? undefined : (event) => {
             if (this.touchNavigation && event.pointerType === 'touch') this.touchStart(event);
             else this.beginPan(event);
           }}
-          onpointermove={this.touchNavigation && !onScenePoint ? event => this.touchMove(event) : undefined}
+          onpointermove={this.touchNavigation && !placing ? event => this.touchMove(event) : undefined}
           onpointerup={this.touchNavigation ? event => this.touchEnd(event) : undefined}
           onpointercancel={this.touchNavigation ? event => this.touchEnd(event) : undefined}
           onlostpointercapture={this.touchNavigation ? event => this.touchEnd(event) : undefined}>
@@ -407,11 +423,13 @@ export default class MapBoard extends Component {
               this.focusRuler = false;
               dom.focus();
             } : undefined}
-            onclick={onScenePoint ? (event) => {
-              const point = mapImagePoint(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
-              if (point) onScenePoint(point);
-            } : tool ? (event) => this.placeMapTool(event, tool) : undefined}
+            onclick={tool ? (event) => this.placeMapTool(event, tool) : undefined}
             onkeydown={tool ? (event) => this.handleMapToolKey(event, tool, metrics) : undefined}>
+            {angle !== 0 && <div className="ChakMap-rotatedBackground" aria-hidden="true" style={{
+              backgroundImage, width: (swapped ? layout.height : layout.width) + 'px',
+              height: (swapped ? layout.width : layout.height) + 'px',
+              transform: 'translate(-50%, -50%) rotate(' + angle + 'deg)',
+            }} />}
             {map.gridEnabled && (
               <svg className="ChakMap-grid" aria-hidden="true"
                 viewBox={'0 0 ' + metrics.width + ' ' + metrics.height}
@@ -428,18 +446,13 @@ export default class MapBoard extends Component {
                   fill={'url(#' + patternId + ')'} />
               </svg>
             )}
-            <div className="ChakScene-overlay">
-              {(map.scene ?? []).map(item => <span className={`ChakScene-item ChakScene-item--${item.kind}${item.visible ? '' : ' is-off'}`}
-                style={{
-                  left: item.x * 100 + '%', top: item.y * 100 + '%', '--scene-color': item.color,
-                  width: item.kind === 'marker' ? undefined : (item.right - item.x) * 100 + '%',
-                  height: item.kind === 'marker' ? undefined : (item.bottom - item.y) * 100 + '%',
-                }}>{item.label}</span>)}
-            </div>
+            {sceneItems(map, editor)}
+            {editor && sceneDraft(editor, angle)}
+            {placing && placementSurface(editor, angle)}
             {area && spellAreaOverlay(spellAreaGeometry(area, metrics), metrics)}
             {ruler && rulerOverlay(ruler, measurement, metrics)}
             {map.tokens.map((token) => {
-              const movable = !readOnly && !onScenePoint && !this.touchNavigation && !!canMoveToken?.(token);
+              const movable = !readOnly && !placing && !this.touchNavigation && !!canMoveToken?.(token);
               return (
                 <img key={token.id} draggable="false"
                   className={'ChakMap-token' + (movable ? ' is-mine' : '') + (token.hidden ? ' is-hidden-token' : '')}
@@ -448,8 +461,7 @@ export default class MapBoard extends Component {
                     + (token.condition ? ' · ' + token.condition : '')}
                   alt={token.name}
                   style={{
-                    left: token.x * 100 + '%',
-                    top: token.y * 100 + '%',
+                    ...pointStyle(token, angle),
                     width: tokenPixels / metrics.width * 100 + '%',
                     height: tokenPixels / metrics.height * 100 + '%',
                   }}
@@ -462,19 +474,23 @@ export default class MapBoard extends Component {
             })}
             <div className="ChakScene-conditions">
               {map.tokens.filter(token => token.condition).map(token => <span className="ChakScene-condition"
-                key={token.id} style={{ left: token.x * 100 + '%', top: token.y * 100 + '%' }}>
+                key={token.id} style={pointStyle(token, angle)}>
                 {token.condition}
               </span>)}
             </div>
             {movePreview && <img draggable="false" className="ChakMap-token ChakMap-movePreview"
               src={movePreview.token.imageUrl} alt={`Цель хода: ${movePreview.token.name}`}
               style={{
-                left: movePreview.request.x * 100 + '%',
-                top: movePreview.request.y * 100 + '%',
+                ...pointStyle(movePreview.request, angle),
                 width: tokenPixels / metrics.width * 100 + '%',
                 height: tokenPixels / metrics.height * 100 + '%',
               }} />}
           </div>
+          {editor && draftCaption(editor, map, layout, this.viewportWidth, this.viewportHeight)}
+          {placing && <span className="ChakScene-instruction" role="status">
+            {editor.draft.kind === 'marker' ? 'Выберите точку' : editor.placement.first
+              ? 'Укажите второй угол' : 'Протяните рамку или выберите два угла'}
+          </span>}
         </div>
         <div className="ChakMap-zoom">
           <label for={this.zoomId}>Масштаб</label>
@@ -485,7 +501,15 @@ export default class MapBoard extends Component {
           <button className="Button Button--small" type="button" onclick={() => this.fitMap()}>
             Вписать
           </button>
-          {navigator.maxTouchPoints > 0 && !onScenePoint && <button className="Button Button--small" type="button"
+          {onRotate && <div className="ChakMap-rotation" role="group" aria-label="Поворот карты для всех участников">
+            {[-90, 90].map(step => {
+              const label = 'Повернуть карту на 90° ' + (step < 0 ? 'влево' : 'вправо');
+              return <button type="button" className="Button Button--small" aria-label={label}
+                title={label + ' и вписать для всех участников'} disabled={this.attrs.rotationDisabled}
+                onclick={() => onRotate(step)}>{step < 0 ? '↶' : '↷'} 90°</button>;
+            })}
+          </div>}
+          {navigator.maxTouchPoints > 0 && !placing && <button className="Button Button--small" type="button"
             aria-pressed={String(this.touchNavigation)} onclick={() => {
               this.mapTool = null;
               this.touchNavigation = !this.touchNavigation;

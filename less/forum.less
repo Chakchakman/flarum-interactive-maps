@@ -274,3 +274,96 @@
 .ChakMap-token.is-hidden-token { opacity: .55; outline: 2px dashed #e2a840; }
 .ChakMap-viewport.is-touch-navigating { touch-action: none; }
 .ChakMap-zoom { flex-wrap: wrap; }
+
+/* The original image is the only rotated bitmap. Text and pieces stay upright. */
+.ChakMap-rotatedBackground {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background-size: 100% 100%;
+  pointer-events: none;
+}
+.ChakMap-rotation { display: inline-flex; gap: 4px; }
+.ChakMap-page .ChakMap-zoom { flex-wrap: wrap; }
+.ChakScene-listName {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.ChakScene-listName:hover, .ChakScene-listName:focus { text-decoration: underline; }
+.ChakScene-picker {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  z-index: 7;
+  cursor: crosshair;
+  outline: none;
+}
+.ChakScene-instruction {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95%;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #172333ee;
+  color: white;
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 8;
+}
+.ChakScene-outline, .ChakScene-corner, .ChakScene-draft {
+  position: absolute;
+  outline: 2px solid #baf0e1;
+  box-shadow: 0 0 0 3px rgba(12, 26, 39, .75);
+  pointer-events: none;
+}
+.ChakScene-outline { background: rgba(67, 214, 185, .17); }
+.ChakScene-corner { width: 6px; height: 6px; background: #183643; transform: translate(-50%, -50%); }
+.ChakScene-draft { z-index: 2; }
+.ChakMap-page .ChakScene-item:not(.ChakScene-item--marker) { overflow: visible; }
+.ChakScene-caption {
+  display: block;
+  max-width: 100%;
+  width: max-content;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  border: 0;
+  background: #182535e6;
+  color: #fff;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: text;
+}
+.ChakScene-caption:hover, .ChakScene-caption:focus-visible { outline: 2px solid #baf0e1; }
+.ChakScene-item--marker .ChakScene-caption { padding: 0; background: transparent; font-size: inherit; }
+.ChakScene-inline {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}
+.ChakScene-nameForm {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  background: var(--body-bg, #fff);
+  border-radius: 8px;
+  box-shadow: 0 2px 12px #0006;
+  padding: 5px;
+  pointer-events: auto;
+  cursor: auto;
+}
+.ChakScene-nameForm .FormControl { flex: 1; min-width: 0; }
+.ChakScene-nameForm .Button { padding: 7px; width: 34px; }
+.ChakScene-nameForm .ChakMaps-error { flex-basis: 100%; }
