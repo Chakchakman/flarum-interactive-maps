@@ -9,6 +9,7 @@ async function frame(page) {
 }
 
 async function draw(page, from, to) {
+  await expect(page.locator('.ChakScene-picker')).toBeVisible();
   const at = await frame(page);
   await page.mouse.move(...at(...from));
   await page.mouse.down();
@@ -60,18 +61,24 @@ test('drag or pick two corners, name on the canvas, rename and cancel without mo
   expect(writes).toEqual(['PATCH']);
   await name(page, 'Склад', 'Переименовать Хранилище');
   await button('Добавить туман').click();
+  const picker = page.locator('.ChakScene-picker');
+  await expect(picker).toBeVisible();
   const at = await frame(page);
   await page.mouse.click(...at(0.6,0.3));
   await expect(page.locator('.ChakScene-corner')).toBeVisible();
   await page.mouse.click(...at(0.83,0.54));
   await name(page, 'Тайная комната');
   await button('Добавить метку').click();
-  const marker = await frame(page);
-  await page.mouse.click(...marker(0.55,0.75));
+  // The canvas already exists before Mithril mounts the placement surface.
+  await expect(picker).toBeVisible();
+  const box = await picker.boundingBox();
+  await picker.click({ position: { x: box.width * 0.55, y: box.height * 0.75 } });
+  await expect(page.locator('.ChakScene-draft .ChakScene-caption')).toBeVisible();
   await name(page, 'У двери', 'Название метки');
   await page.reload();
   for (const text of ['Склад','Тайная комната','У двери']) await expect(button('Переименовать ' + text)).toBeVisible();
   await button('Добавить слой').click();
+  await expect(picker).toBeVisible();
   const point = await frame(page);
   await page.mouse.move(...point(0.9,0.85));
   await page.mouse.down();

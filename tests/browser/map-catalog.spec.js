@@ -21,7 +21,8 @@ test('catalog create dialog is shared by the toolbar and one centered plus below
   await expect(rows.locator('.ChakMaps-deleteButton')).toHaveCount(count);
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 820 });
-    expect(await page.locator('.ChakMaps-page').evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    const overflow = await page.locator('.ChakMaps-page').evaluate(node => node.scrollWidth - node.clientWidth);
+    expect(overflow, 'catalog overflow at ' + width + ' px').toBeLessThanOrEqual(1);
     const last = await rows.last().getByRole('link').boundingBox();
     const plus = await add.boundingBox();
     expect(Math.abs(last.x + last.width / 2 - plus.x - plus.width / 2)).toBeLessThan(1);
@@ -39,13 +40,17 @@ test('catalog create dialog is shared by the toolbar and one centered plus below
   await expect(dialog.getByRole('heading', { name: 'Новая карта' })).toBeVisible();
   await expect(dialog.locator('#chak-map-title')).toBeFocused();
   // A placeholder can be clipped even when the input itself fits the viewport.
-  const hintFits = await dialog.getByPlaceholder('Введите URL-адрес изображения').evaluate(input => {
+  const hint = await dialog.getByPlaceholder('Введите URL-адрес изображения').evaluate(input => {
     const text = document.createElement('canvas').getContext('2d');
     const style = getComputedStyle(input);
     text.font = getComputedStyle(input, '::placeholder').font || style.font;
-    return text.measureText(input.placeholder).width <= input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return {
+      measured: text.measureText(input.placeholder).width,
+      available: input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      font: text.font,
+    };
   });
-  expect(hintFits).toBe(true);
+  expect(hint.measured, 'URL placeholder width in ' + hint.font).toBeLessThanOrEqual(hint.available);
   await dialog.locator('#chak-map-title').fill('Отменить');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
