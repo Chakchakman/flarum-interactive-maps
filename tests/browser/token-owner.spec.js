@@ -39,7 +39,7 @@ test('staff owner search starts at three characters, limits results, and assigns
   await page.getByRole('region', { name: 'Фишки', exact: true }).getByRole('button', { name: 'Добавить фишку' }).click();
   const form = page.locator('.MapImageModal');
   await form.getByLabel('Имя', { exact: true }).fill('Owner test token');
-  await form.getByLabel('Адрес PNG/JPG', { exact: true }).fill('/smoke-map.svg');
+  await form.getByLabel('Адрес изображения фишки', { exact: true }).fill('/smoke-map.svg');
   const input = form.getByRole('combobox');
   let requests = 0;
   page.on('request', request => {
@@ -59,7 +59,7 @@ test('staff owner search starts at three characters, limits results, and assigns
   await form.getByRole('option', { name: '@' + firstName, exact: true }).click();
   await expect(input).toHaveValue(firstName);
   await expect(input).toHaveAttribute('aria-expanded', 'false');
-  await form.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await form.getByRole('button', { name: 'Создать фишку', exact: true }).click();
   const row = page.locator('.ChakMap-tokenRow').filter({ hasText: 'Owner test token' });
   await expect(row).toContainText('@' + firstName);
   const ownerButton = row.getByRole('button', { name: 'Назначить владельца: Owner test token', exact: true });

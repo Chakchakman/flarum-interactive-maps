@@ -13,11 +13,11 @@ const MODES = {
     hint: 'PNG или JPEG до 10 МиБ, 8192 px по стороне и 16 мегапикселей. Для тумана загрузите фон на форум.',
   },
   token: {
-    title: 'Добавить фишку', submit: 'Добавить',
-    nameId: 'chak-token-name', nameLabel: 'Имя', placeholder: 'Имя фишки',
-    urlId: 'chak-token-image', urlLabel: 'Адрес PNG/JPG',
+    title: 'Новая фишка', submit: 'Создать фишку',
+    nameId: 'chak-token-name', nameLabel: 'Имя', placeholder: 'введите имя фишки',
+    urlId: 'chak-token-image', urlLabel: 'Адрес изображения фишки',
     fileId: 'chak-token-file',
-    hint: 'PNG или JPEG до 10 МиБ. Длинная сторона фишки будет до 512 пикселей.',
+    hint: 'PNG или JPEG до 10 МиБ. Уменьшим до 512 px по длинной стороне.',
   },
   background: {
     title: 'Загрузить новый фон',
