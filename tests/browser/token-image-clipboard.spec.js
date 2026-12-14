@@ -95,9 +95,16 @@ test('real clipboard button and Ctrl+V work for maps and tokens; denied reads of
   await expect(modal).toHaveCount(0);
   await page.goto('/');
   await page.getByRole('button', { name: 'Start a Discussion', exact: true }).click();
+  // Flarum focuses the title when the opening animation finishes.
+  const topicTitle = page.getByRole('textbox', { name: 'Discussion Title' });
+  const editor = page.locator('.TextEditor textarea');
+  await expect(topicTitle).toBeFocused();
   await page.evaluate(() => navigator.clipboard.writeText('[b]Normal forum paste[/b]'));
-  await page.locator('.TextEditor textarea').focus(); await page.keyboard.press('Control+V');
-  await expect(page.locator('.TextEditor textarea')).toHaveValue('[b]Normal forum paste[/b]');
+  await editor.click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Control+V');
+  await expect(editor).toHaveValue('[b]Normal forum paste[/b]');
+  await expect(topicTitle).toHaveValue('');
 });
 
 test('token images use map visibility; guests/players cannot upload and detached images are inaccessible', async ({ page, browser }, testInfo) => {
