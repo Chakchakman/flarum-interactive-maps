@@ -1,31 +1,34 @@
 const { test, expect } = require('@playwright/test');
 const { login, api, mapImage, createMap } = require('./helpers');
 
-test('catalog create dialog is shared by the toolbar and every centered plus, including on small screens', async ({ page }) => {
+test('catalog create dialog is shared by the toolbar and one centered plus below the newest card, including on small screens', async ({ page }) => {
   await login(page);
   await mapImage(page);
   const name = 'Перевал ' + Date.now();
   await createMap(page, name);
-  await createMap(page, 'Верховья' + 'р'.repeat(145));
+  const newest = await createMap(page, 'Верховья' + 'р'.repeat(145));
   await page.goto('/maps');
   const rows = page.locator('.ChakMaps-cardRow');
   const dialog = page.getByRole('dialog');
   const open = page.getByRole('button', { name: 'Создать карту', exact: true });
   await expect(open).toBeVisible();
   await expect(page.locator('#chak-map-title, .ChakImageUpload')).toHaveCount(0);
-  await expect(rows.nth(1)).toContainText(name);
+  await expect(rows.nth(-2)).toContainText(name);
+  await expect(rows.last().getByRole('link')).toHaveAttribute('href', '/maps/' + newest);
   const count = await rows.count();
-  await expect(rows.locator('.ChakMaps-addButton')).toHaveCount(count);
+  await expect(rows.locator('.ChakMaps-addButton')).toHaveCount(1);
+  const add = rows.last().getByRole('button', { name: 'Создать новую карту' });
   await expect(rows.locator('.ChakMaps-deleteButton')).toHaveCount(count);
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 820 });
     expect(await page.locator('.ChakMaps-page').evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
-    for (const row of [rows.first(), rows.nth(1)]) {
+    const last = await rows.last().getByRole('link').boundingBox();
+    const plus = await add.boundingBox();
+    expect(Math.abs(last.x + last.width / 2 - plus.x - plus.width / 2)).toBeLessThan(1);
+    expect(plus.y).toBeGreaterThanOrEqual(last.y + last.height - 1);
+    for (const row of [rows.nth(-2), rows.last()]) {
       const card = await row.getByRole('link').boundingBox();
-      const plus = await row.getByRole('button', { name: 'Создать новую карту' }).boundingBox();
       const trash = await row.getByRole('button', { name: /Удалить карту/ }).boundingBox();
-      expect(Math.abs(card.x + card.width / 2 - plus.x - plus.width / 2)).toBeLessThan(1);
-      expect(plus.y).toBeGreaterThanOrEqual(card.y + card.height - 1);
       expect(trash.x).toBeGreaterThan(card.x);
       expect(trash.x + trash.width).toBeLessThanOrEqual(card.x + card.width);
       expect(trash.y).toBeGreaterThan(card.y);
@@ -39,7 +42,7 @@ test('catalog create dialog is shared by the toolbar and every centered plus, in
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(rows).toHaveCount(count);
-  await rows.nth(1).getByRole('button', { name: 'Создать новую карту' }).press('Enter');
+  await add.press('Enter');
   await expect(dialog.getByRole('heading', { name: 'Новая карта' })).toBeVisible();
   await expect(dialog.locator('#chak-map-title')).toHaveValue('');
   await expect(dialog.locator('#chak-map-background-url')).toHaveValue('');
@@ -54,6 +57,11 @@ test('catalog create dialog is shared by the toolbar and every centered plus, in
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Другая карта', exact: true })).toBeVisible();
   expect(creates).toBe(1);
+  const created = new URL(page.url()).pathname;
+  await page.goto('/maps');
+  await expect(rows.last().getByRole('link')).toHaveAttribute('href', created);
+  await expect(rows.locator('.ChakMaps-addButton')).toHaveCount(1);
+  await expect(add).toBeVisible();
 });
 
 test('trash confirms the selected map without following its link and leaves adjacent links usable', async ({ page }) => {
@@ -83,7 +91,10 @@ test('trash confirms the selected map without following its link and leaves adja
   await expect(row).toHaveCount(0);
   await expect(page).toHaveURL(/\/maps$/);
   expect(deletes).toEqual(['/api/chak-maps/' + id]);
-  await page.locator('.ChakMaps-card[href$="/maps/' + other + '"]').click();
+  const previous = page.locator('.ChakMaps-cardRow').last();
+  await expect(page.locator('.ChakMaps-addButton')).toHaveCount(1);
+  await expect(previous.locator('.ChakMaps-addButton')).toBeVisible();
+  await previous.locator('.ChakMaps-card[href$="/maps/' + other + '"]').click();
   await expect(page).toHaveURL(new RegExp('/maps/' + other + '$'));
   await expect(page.locator('.ChakMap-board')).toBeVisible();
 });

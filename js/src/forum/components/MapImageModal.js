@@ -9,19 +9,19 @@ const MODES = {
     title: 'Новая карта', submit: 'Создать карту',
     nameId: 'chak-map-title', nameLabel: 'Название', placeholder: 'введите название карты',
     urlId: 'chak-map-background-url', urlLabel: 'Адрес фонового изображения',
-    fileId: 'chak-map-background-file', pasteLabel: 'Вставить изображение карты из буфера',
+    fileId: 'chak-map-background-file',
     hint: 'PNG или JPEG до 10 МиБ, 8192 px по стороне и 16 мегапикселей. Для тумана загрузите фон на форум.',
   },
   token: {
     title: 'Добавить фишку', submit: 'Добавить',
     nameId: 'chak-token-name', nameLabel: 'Имя', placeholder: 'Имя фишки',
     urlId: 'chak-token-image', urlLabel: 'Адрес PNG/JPG',
-    fileId: 'chak-token-file', pasteLabel: 'Вставить изображение новой фишки из буфера',
+    fileId: 'chak-token-file',
     hint: 'PNG или JPEG до 10 МиБ. Длинная сторона фишки будет до 512 пикселей.',
   },
   background: {
     title: 'Загрузить новый фон',
-    fileId: 'chak-map-replace-background', pasteLabel: 'Вставить новый фон из буфера',
+    fileId: 'chak-map-replace-background',
     hint: 'PNG или JPEG до 10 МиБ. Фон заменится сразу после выбора. Фишки и сетка сохранятся.',
   },
 };
@@ -96,10 +96,10 @@ export default class MapImageModal extends Modal {
       </label>}
       {mode.urlId && <label for={mode.urlId}>{mode.urlLabel}
         <input id={mode.urlId} className="FormControl" required={!this.file} value={this.imageUrl}
-          disabled={this.loading || !!this.file} placeholder="Или выберите изображение ниже" oninput={e => this.imageUrl = e.target.value} />
+          disabled={this.loading || !!this.file} placeholder="Введите URL-адрес изображения" oninput={e => this.imageUrl = e.target.value} />
       </label>}
       <div>
-        <ImageUploadInput id={mode.fileId} pasteLabel={mode.pasteLabel}
+        <ImageUploadInput id={mode.fileId}
           selectedFile={mode.submit && this.file} disabled={this.loading}
           onSelect={file => {
             this.file = file;

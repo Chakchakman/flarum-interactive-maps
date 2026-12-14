@@ -15,6 +15,7 @@
   padding: 0;
   display: grid;
   grid-template-columns: ~"repeat(auto-fit, minmax(min(100%, 365px), 1fr))";
+  align-items: start;
   gap: 10px 18px;
 }
 .ChakMaps-cardRow { display: flex; flex-direction: column; min-width: 0; }
@@ -278,10 +279,8 @@
 .ChakMapEmbed--collapsed { padding-top: 6px; padding-bottom: 6px; }
 .ChakMapEmbed--collapsed .ChakMapEmbed-heading { margin-bottom: 0; }
 
-.ChakImageUpload { display: grid; gap: 8px; margin-bottom: 12px; }
-.ChakImageUpload-paste { font-size: 12px; }
-
-.ChakImageUpload { min-width: 0; }
+.ChakImageUpload { display: grid; min-width: 0; gap: 8px; margin-bottom: 12px; grid-template-columns: minmax(0, 1fr); }
+.ChakImageUpload > .Button { white-space: normal; }
 .ChakImageUpload span { overflow-wrap: anywhere; }
 .ChakMap-token.ChakMap-movePreview {
   opacity: .72;
@@ -481,8 +480,8 @@
   > * { min-width: 0; }
   label { display: block; font-weight: 600; margin: 0; }
   .FormControl { font-weight: normal; margin-top: 5px; }
-  .ChakImageUpload { margin-bottom: 6px; grid-template-columns: minmax(0, 1fr); }
-  .ChakImageUpload .FormControl, .TokenOwnerInput { margin: 0; }
+  .ChakImageUpload { margin-bottom: 6px; }
+  .TokenOwnerInput { margin: 0; }
   .ChakImageUpload > .Button { min-height: 38px; font-size: 14px; }
 }
 .MapImageModal-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }

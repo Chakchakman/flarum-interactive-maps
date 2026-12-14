@@ -10,18 +10,51 @@ const { code } = transformSync(fs.readFileSync(new URL('../src/forum/components/
 });
 function fixture(read) {
   const selected = []; const exports = {};
-  class Component { oninit(vnode) { this.attrs = vnode.attrs; } }
+  class Component {
+    oninit(vnode) { this.attrs = vnode.attrs; }
+    oncreate(vnode) { this.element = vnode.dom; }
+    onremove() {}
+  }
   vm.runInNewContext(code, { exports, require: () => Component, navigator: { clipboard: { read } }, File, m: { redraw() {} } });
   const input = new exports.default(); input.oninit({ attrs: { onSelect: file => selected.push(file) } });
-  return { input, selected };
+  const dialog = new EventTarget();
+  dialog.classList = new Set();
+  dialog.classList.contains = dialog.classList.has;
+  input.oncreate({ dom: { closest: selector => selector === '.Modal' ? dialog : null } });
+  function paste(...files) {
+    const event = new Event('paste', { cancelable: true });
+    event.clipboardData = { files };
+    dialog.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+  return { input, selected, paste, dialog };
 }
-test('paste accepts only images in its control and does not read clipboard on initialization', () => {
-  let reads = 0; const { input, selected } = fixture(() => { reads++; });
-  const file = new File(['pixel'], 'image.png', { type: 'image/png' }); let prevented = false;
-  input.paste({ preventDefault: () => { prevented = true; }, clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }] } });
-  assert.equal(prevented, true); assert.equal(selected[0], file); assert.equal(reads, 0);
-  input.paste({ preventDefault() {}, clipboardData: { items: [{ kind: 'string', type: 'text/plain' }] } });
-  assert.equal(selected.length, 1); assert.match(input.error, /нет изображения/);
+test('dialog accepts PNG and JPEG paste, ignores text and never reads the clipboard on open', () => {
+  let reads = 0; const { input, selected, paste } = fixture(() => { reads++; });
+  const png = new File(['pixel'], 'image.png', { type: 'image/png' });
+  const jpeg = new File(['pixel'], 'image.jpg', { type: 'image/jpeg' });
+  assert.equal(paste(png), true);
+  assert.equal(paste(), false);
+  assert.equal(input.error, '');
+  assert.equal(paste(new File(['x'], 'image.gif', { type: 'image/gif' })), true);
+  assert.match(input.error, /PNG или JPEG/);
+  assert.equal(paste(jpeg), true);
+  assert.equal(input.error, '');
+  assert.deepEqual(selected, [png, jpeg]);
+  assert.equal(reads, 0);
+});
+test('image paste skips disabled and closing dialogs and detaches on removal', () => {
+  const { input, selected, paste, dialog } = fixture();
+  const file = new File(['pixel'], 'image.png', { type: 'image/png' });
+  input.attrs.disabled = true;
+  assert.equal(paste(file), false);
+  input.attrs.disabled = false;
+  dialog.classList.add('out');
+  assert.equal(paste(file), false);
+  dialog.classList.delete('out');
+  input.onremove();
+  assert.equal(paste(file), false);
+  assert.equal(selected.length, 0);
 });
 test('explicit clipboard button creates a file and blocks duplicate reads', async () => {
   let resolve, calls = 0;

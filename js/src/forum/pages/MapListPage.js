@@ -25,7 +25,8 @@ export default class MapListPage extends Page {
   async load() {
     try {
       const result = await app.request({ method: 'GET', url: endpoint('chak-maps') });
-      this.maps = normalizeMapList(result);
+      // The API returns newest first. End the catalog with the newest card and its create shortcut.
+      this.maps = normalizeMapList(result).reverse();
       this.canManage = canManageResponse(result);
     } catch (error) {
       this.error = displayError(error);
@@ -86,7 +87,7 @@ export default class MapListPage extends Page {
     }
   }
 
-  card(map) {
+  card(map, isNewest) {
     const deleting = this.deletingIds.has(map.id);
     return <li className="ChakMaps-cardRow" key={map.id}>
       <div className="ChakMaps-cardFrame">
@@ -101,7 +102,7 @@ export default class MapListPage extends Page {
           aria-label={`Удалить карту «${map.title}» (#${map.id})`} title={`Удалить карту #${map.id} и все её фишки`}
           loading={deleting} disabled={deleting} onclick={() => this.deleteMap(map)} />}
       </div>
-      {this.canManage && <button className="ChakMaps-addButton" type="button" aria-haspopup="dialog"
+      {this.canManage && isNewest && <button className="ChakMaps-addButton" type="button" aria-haspopup="dialog"
         aria-label="Создать новую карту" title="Создать карту" onclick={() => this.openCreate()}>
         <span aria-hidden="true">+</span>
       </button>}
@@ -120,12 +121,12 @@ export default class MapListPage extends Page {
       <div className="container ChakMaps-page">
         <div className="ChakMaps-heading">
           <h1>🗺 Игровые карты</h1>
-          {this.canManage && <Button className="Button Button--primary" icon="fas fa-plus"
+          {this.canManage && <Button className="Button Button--primary"
             aria-haspopup="dialog" onclick={() => this.openCreate()}>Создать карту</Button>}
         </div>
         {this.error && <p className="ChakMaps-error" role="alert">{this.error}</p>}
         {this.loading ? <p>Загрузка…</p> : this.maps.length
-          ? <ul className="ChakMaps-list">{this.maps.map(map => this.card(map))}</ul>
+          ? <ul className="ChakMaps-list">{this.maps.map((map, index) => this.card(map, index === this.maps.length - 1))}</ul>
           : !this.error && <p className="ChakMaps-empty">Пока нет ни одной карты.</p>}
       </div>
     );

@@ -102,7 +102,7 @@ Map managers may select a background image from their device as an alternative t
 
 Map managers may upload a PNG/JPEG while creating a token or explicitly replace an existing token image with save/cancel. Preserve token ownership, coordinates and movement precondition; ordinary players do not gain image-edit rights. Reduce token uploads to at most 512 px per side without stretching or upscaling. Keep existing URL images working. Uploaded token images use the same private storage/content/resource checks as backgrounds; image reads require management permission or an authenticated viewer of a visible post carrying the token's map.
 
-Both maps and tokens support device selection, an explicit clipboard-read button and image paste into a dedicated field. Never read the clipboard on load or intercept ordinary composer text paste. Clipboard permission/security-context failures must offer Ctrl+V or file selection without losing a selected file. No new schema or dependency is needed for token images/clipboard; the separate presentation migration still requires approval.
+Both maps and tokens support device selection, one explicit clipboard button with a Ctrl+V hint and direct image paste while the upload dialog has focus. Let link and name fields handle pasted text. Never read the clipboard on load or intercept ordinary composer text paste. Clipboard permission/security-context failures must offer Ctrl+V or file selection without losing a selected file. No new schema or dependency is needed for token images/clipboard; the separate presentation migration still requires approval.
 
 ## v0.4 — spell-area preview
 
@@ -120,4 +120,4 @@ Keep the sidebar compact. Open background sources from one button and the creati
 
 ### Map catalog · 2026-12-15
 
-Staff can open a blank creation dialog from the catalog header or the plus centered below each card. Both actions create an independent map. The card opens the editor. A separate trash button inside the card asks for confirmation with the map name and ID and keeps the user in the catalog.
+Staff can open a blank creation dialog from the catalog header or the single plus centered below the newest card. The catalog displays the supplied cards in creation order, oldest first. The picker retains its own ordering. Both actions create an independent map. The card opens the editor. A separate trash button inside the card asks for confirmation with the map name and ID and keeps the user in the catalog.

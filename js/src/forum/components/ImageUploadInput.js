@@ -1,9 +1,21 @@
 import Component from 'flarum/common/Component';
 
-/** Clipboard access happens only on an explicit click/paste in this control. */
+/** Only a button click reads the clipboard. Native image paste stays inside the upload dialog. */
 export default class ImageUploadInput extends Component {
   oninit(vnode) { super.oninit(vnode); this.error = ''; this.reading = false; this.removed = false; }
-  onremove() { this.removed = true; }
+
+  oncreate(vnode) {
+    super.oncreate(vnode);
+    this.dialog = this.element.closest('.Modal');
+    this.onPaste = event => this.paste(event);
+    this.dialog?.addEventListener('paste', this.onPaste);
+  }
+
+  onremove(vnode) {
+    this.removed = true;
+    this.dialog?.removeEventListener('paste', this.onPaste);
+    super.onremove(vnode);
+  }
 
   select(file) {
     if (this.removed || this.attrs.disabled) return;
@@ -14,11 +26,14 @@ export default class ImageUploadInput extends Component {
   }
 
   paste(event) {
-    if (this.attrs.disabled) return;
+    if (event.defaultPrevented || this.attrs.disabled || this.reading || this.dialog.classList.contains('out')) return;
+    const files = Array.from(event.clipboardData?.files || []);
+    const image = files.find(file => file.type === 'image/png' || file.type === 'image/jpeg');
+    // Leave links, names and other text to the field that has focus.
+    if (!image && !files.some(file => file.type.startsWith('image/'))) return;
     event.preventDefault();
-    const item = Array.from(event.clipboardData?.items || []).find(item => item.kind === 'file' && /^image\/(png|jpeg)$/.test(item.type));
-    if (item) this.select(item.getAsFile());
-    else this.error = 'В буфере нет изображения PNG или JPEG. Можно выбрать файл с устройства.';
+    if (image) this.select(image);
+    else this.error = 'Для вставки выберите изображение PNG или JPEG.';
     m.redraw();
   }
 
@@ -34,7 +49,7 @@ export default class ImageUploadInput extends Component {
       const blob = await item.getType(type);
       this.select(new File([blob], type === 'image/png' ? 'clipboard.png' : 'clipboard.jpg', { type }));
     } catch (_error) {
-      if (!this.removed) this.error = 'Не удалось прочитать изображение. Нажмите Ctrl+V в поле ниже или выберите файл.';
+      if (!this.removed) this.error = 'Не удалось прочитать изображение. Нажмите Ctrl+V в этом окне или выберите файл.';
     } finally {
       if (!this.removed) { this.reading = false; m.redraw(); }
     }
@@ -47,11 +62,8 @@ export default class ImageUploadInput extends Component {
         onchange={event => { const file = event.target.files?.[0]; event.target.value = ''; this.select(file); }} />
       <button className="Button Button--small" type="button" disabled={disabled || this.reading}
         onclick={() => this.fileInput?.click()}>Выбрать файл с устройства</button>
-      <button className="Button Button--small" type="button" disabled={disabled || this.reading}
-        onclick={() => this.readClipboard()}>Вставить изображение из буфера</button>
-      <input className="FormControl ChakImageUpload-paste" type="text" value="" disabled={disabled || this.reading}
-        aria-label={this.attrs.pasteLabel || 'Вставить изображение из буфера'} placeholder="Или вставьте здесь через Ctrl+V"
-        onpaste={event => this.paste(event)} oninput={event => event.target.value = ''} />
+      <button className="Button Button--small" type="button" disabled={disabled} aria-busy={this.reading}
+        aria-keyshortcuts="Control+V Meta+V" onclick={() => this.readClipboard()}>Вставить из буфера обмена (Ctrl+V)</button>
       {selectedFile && <div><span>{selectedFile.name}</span> <button type="button" className="Button Button--link" disabled={disabled}
         onclick={() => { this.error = ''; this.attrs.onSelect(null); }}>Убрать выбранный файл</button></div>}
       {this.error && <p className="ChakMaps-error" role="alert">{this.error}</p>}

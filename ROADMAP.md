@@ -17,9 +17,9 @@ Player moves can be immediate or moderator-approved per map. Mobile board naviga
 
 ### Editor follow-up for owner review · 2026-12-15
 
-The catalog now opens one creation dialog from the header and the centered plus below every card. Each card has a separate delete control with confirmation.
+The catalog now opens one creation dialog from the header and a single plus centered below the newest card at the end of the list. Each card has a separate delete control with confirmation.
 
-The editor uses separate dialogs for background replacement and token creation. Marker size and position are editable. Fog guidance reflects the availability of an uploaded background. These changes use the existing scene data.
+The editor uses separate dialogs for background replacement and token creation. Marker size and position are editable. Fog guidance reflects the availability of an uploaded background. The upload dialogs accept pasted images directly and leave ordinary text paste intact. These changes use the existing scene data.
 
 The test branch after RC1 adds drag selection for fog and overlays, direct editing of names, and shared 90° rotation with automatic fit. The [acceptance checklist](docs/QA-v1.0.md) covers these separately from the original RC1.
 
