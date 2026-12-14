@@ -447,7 +447,7 @@ export default class MapBoard extends Component {
               </svg>
             )}
             {sceneItems(map, editor)}
-            {editor && sceneDraft(editor, angle)}
+            {editor && sceneDraft(editor, map)}
             {placing && placementSurface(editor, angle)}
             {area && spellAreaOverlay(spellAreaGeometry(area, metrics), metrics)}
             {ruler && rulerOverlay(ruler, measurement, metrics)}

@@ -111,7 +111,7 @@ export default class TokenOwnerInput extends Component {
         }}
         onfocus={() => this.search(this.attrs.value || '')}
         onkeydown={(event) => this.keydown(event)} />
-      <small id={this.id + '-help'} className="ChakMaps-muted">Введите минимум 3 символа username. Пусто — без владельца.</small>
+      <small id={this.id + '-help'} className="ChakMaps-muted">Для поиска введите хотя бы 3 символа имени пользователя.</small>
       {this.open && <div className="TokenOwnerInput-dropdown">
         {this.loading && <p role="status">Поиск пользователей…</p>}
         {this.error && <p className="ChakMaps-error" role="alert">{this.error}</p>}

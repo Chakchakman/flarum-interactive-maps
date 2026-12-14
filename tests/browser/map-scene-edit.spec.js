@@ -163,3 +163,79 @@ test('portrait rotation fits the board and preserves source coordinates, player 
     expect((await api(page,'GET',path)).data.attributes.scene).toEqual(saved.scene);
   } finally {await context.close();}
 });
+
+test('marker size and drag persist on a rotated map, clicks rename and players only see the label', async ({page,browser}, info) => {
+  await login(page);
+  const user='mark'+Date.now(), password='Tag-fixture-only-9821';
+  await api(page,'POST','users',{username:user,password,email:user+'@example.test',isEmailConfirmed:true},201,'users');
+  const post = await discussion(page,'Marker');
+  const id = await createWithImage(page, 'chak-maps', {title:'Marker town'}, 'image/png');
+  const path = 'chak-maps/'+id;
+  await api(page,'POST','chak-map-embeds',{postId:Number(post.id),mapId:Number(id)},201,'chak-map-embeds');
+  const read = async () => (await api(page,'GET',path)).data.attributes;
+  const legacy = { kind:'marker',label:'Башня',x:0.25,y:0.25,color:'#5981ad',visible:true };
+  const sceneVersion = (await read()).sceneVersion;
+  for (const size of [9,33,11.5,'15',null]) {
+    await api(page,'PATCH',path,{scene:[{...legacy,size}],sceneVersion},400);
+  }
+  await api(page,'PATCH',path,{scene:[legacy],rotation:90,sceneVersion});
+  await page.goto('/maps/'+id);
+  const label=page.getByRole('button',{name:'Переименовать Башня'});
+  await expect(label).toHaveCSS('font-size','11px');
+  const writes=[];
+  page.on('request',request=>{ if (request.url().endsWith('/api/'+path) && request.method()!=='GET') writes.push(request.method()); });
+  const button = text => page.getByRole('button',{name:text,exact:true});
+  await button('Изменить').click();
+  const slider=page.getByRole('slider',{name:'Размер метки'});
+  await slider.press('End');
+  const draft=page.locator('.ChakScene-draft .ChakScene-caption');
+  await expect(draft).toHaveCSS('font-size','32px');
+  await button('Отмена').click();
+  await expect(label).toHaveCSS('font-size','11px');
+  await button('Изменить').click();
+  await slider.press('PageUp');
+  const size=Number(await slider.inputValue());
+  expect(size).toBeGreaterThan(11);
+  const drag = async (locator, x, y, cancel=false) => {
+    const at = await frame(page);
+    const box=await locator.boundingBox();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down();
+    await page.mouse.move(...at(x,y),{steps:6});
+    if(cancel) await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(page.locator('.ChakScene-nameForm')).toHaveCount(0);
+  };
+  await drag(draft,0.60,0.40);
+  expect(writes).toHaveLength(0);
+  await button('Сохранить слой').click();
+  await expect(label).toHaveCSS('font-size',size+'px');
+  const [initial]=(await read()).scene;
+  expect(initial.x).toBeCloseTo(0.4,2);
+  expect(initial.y).toBeCloseTo(0.4,2);
+  expect(initial.size).toBe(size);
+  await page.getByLabel('Масштаб игровой карты').press('ArrowRight');
+  await drag(label,0.28,0.65,true);
+  expect((await read()).scene[0]).toEqual(initial);
+  await drag(label,0.30,0.75);
+  await expect.poll(async()=> (await read()).scene[0].x).toBeCloseTo(0.75,2);
+  const [saved]=(await read()).scene;
+  expect(saved.y).toBeCloseTo(0.70,2);
+  expect(saved.size).toBe(size);
+  expect(writes).toHaveLength(2);
+  await page.reload();
+  await expect(label).toHaveCSS('font-size',size+'px');
+  await name(page, 'Дозор','Переименовать Башня');
+  const context=await browser.newContext({baseURL:info.project.use.baseURL});
+  try {
+    const player=await context.newPage();
+    await login(player,user,password);
+    await player.goto(post.url);
+    const marker=savedPost(player,post.id).locator('.ChakScene-item--marker');
+    await expect(marker).toHaveText('Дозор');
+    await expect(marker).toHaveCSS('font-size',size+'px');
+    await expect(marker.locator('button')).toHaveCount(0);
+    await api(player,'PATCH',path,{scene:[legacy],sceneVersion:(await read()).sceneVersion},403);
+    expect((await read()).scene[0]).toEqual({...saved,label:'Дозор'});
+  } finally {await context.close();}
+});

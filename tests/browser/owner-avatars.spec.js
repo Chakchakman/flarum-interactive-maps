@@ -15,7 +15,8 @@ test('owner options show native avatars and initials without mutating shared use
     name: 'Avatar token', imageUrl: '/smoke-map.svg', ownerUsername: 'smokeadmin',
   }, 201, 'chak-tokens');
   await page.goto('/maps/' + mapId);
-  const input = page.locator('form.ChakMaps-panel').getByRole('combobox');
+  await page.getByRole('region', { name: 'Фишки', exact: true }).getByRole('button', { name: 'Добавить фишку' }).click();
+  const input = page.locator('.MapImageModal').getByRole('combobox');
   await expect(input).toBeVisible();
   await page.evaluate(({ id, username }) => app.store.pushObject({
     type: 'users', id, attributes: { username, displayName: 'Preserved nickname', avatarUrl: '/existing-profile-avatar.svg' },
@@ -59,6 +60,8 @@ test('owner options show native avatars and initials without mutating shared use
   await option.click();
   await expect(input).toHaveValue(username);
 
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(page.locator('.MapImageModal')).toHaveCount(0);
   await page.getByRole('button', { name: 'Назначить владельца: Avatar token', exact: true }).click();
   const modal = page.locator('.AssignTokenOwnerModal');
   await modal.getByRole('combobox').fill(username);

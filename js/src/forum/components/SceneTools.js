@@ -1,10 +1,11 @@
 import { displayRect, imagePoint } from '../mapOrientation.mjs';
-import { sceneBounds, validPosition } from '../sceneEditor.mjs';
+import { MARKER_SIZE, sceneBounds, validPosition } from '../sceneEditor.mjs';
 
 function position(item, angle) {
   const { x, y, right, bottom } = displayRect(item, angle);
   return {
     left: x * 100 + '%', top: y * 100 + '%', '--scene-color': item.color,
+    fontSize: item.kind === 'marker' ? (item.size ?? MARKER_SIZE) + 'px' : undefined,
     width: right === undefined ? undefined : (right - x) * 100 + '%',
     height: bottom === undefined ? undefined : (bottom - y) * 100 + '%',
   };
@@ -12,12 +13,47 @@ function position(item, angle) {
 
 const prompt = item => item.kind === 'marker' ? 'Название метки' : 'Название области';
 
+function marker(map, editor, item, index, isDraft = false) {
+  const drag = editor?.markerDrag;
+  const active = drag?.index === index;
+  const shown = active && drag.point ? { ...item, ...drag.point } : item;
+  const editable = editor && !editor.saving && !editor.naming && (isDraft || !editor.draft);
+  const label = item.label.trim() || prompt(item);
+  const cancel = event => {
+    if (editor.markerDrag?.id === event.pointerId) editor.cancelMarker();
+  };
+  return <span className={'ChakScene-item ChakScene-item--marker' + (item.visible ? '' : ' is-off')
+      + (isDraft ? ' ChakScene-draft' : '') + (active ? ' is-dragging' : '')}
+    style={position(shown, map.rotation)}>
+    {editable ? <button className="ChakScene-caption" type="button"
+      title="Перетащите метку или нажмите для переименования" aria-label={isDraft ? label : 'Переименовать ' + label}
+      onpointerdown={event => {
+        event.stopPropagation();
+        if (event.button !== 0 || !event.isPrimary || editor.markerDrag) return;
+        const button = event.currentTarget;
+        button.focus({ preventScroll: true });
+        button.setPointerCapture(event.pointerId);
+        editor.startMarker(map, index, event, button.closest('.ChakMap-canvas').getBoundingClientRect());
+      }}
+      onpointermove={event => {
+        if (!editor.markerDrag) { event.redraw = false; return; }
+        editor.moveMarker(event);
+      }}
+      onpointerup={event => editor.endMarker(event)} onpointercancel={cancel} onlostpointercapture={cancel}
+      onkeydown={event => { if (event.key === 'Escape') editor.cancelMarker(); }}
+      onclick={event => {
+        if (!event.detail || !editor.suppressClick) editor.rename(map, index);
+      }}>{label}</button> : label}
+  </span>;
+}
+
 export function sceneItems(map, editor) {
   const { draft, index } = editor ?? {};
   const items = draft ? editor.items : map.scene ?? [];
   return <div className="ChakScene-overlay">
     {items.map((item, i) => {
       if (i === index && draft && !editor.placement && validPosition(draft)) return null;
+      if (item.kind === 'marker') return marker(map, editor, item, i);
       const label = item.label || prompt(item);
       return <span className={`ChakScene-item ChakScene-item--${item.kind}${item.visible ? '' : ' is-off'}`}
         style={position(item, map.rotation)}>
@@ -82,17 +118,19 @@ export function placementSurface(editor, angle) {
   </div>;
 }
 
-export function sceneDraft(editor, angle) {
+export function sceneDraft(editor, map) {
   const draft = editor.draft;
   if (!draft || editor.placement || !validPosition(draft)) return null;
+  if (draft.kind === 'marker') return marker(map, editor, draft, editor.index, true);
   return <div className={'ChakScene-item ChakScene-item--' + draft.kind + ' ChakScene-draft'}
-    style={position(draft, angle)} />;
+    style={position(draft, map.rotation)} />;
 }
 
 // Keep the name field inside the viewport, even for a tiny or clipped region.
 export function draftCaption(editor, map, layout, viewportWidth, viewportHeight) {
   const { draft, naming, saving } = editor;
   if (!draft || editor.placement || !validPosition(draft) || !layout.ready) return null;
+  if (draft.kind === 'marker' && !naming) return null;
   const box = displayRect(draft, map.rotation);
   const x = layout.left + box.x * layout.width;
   const y = layout.top + box.y * layout.height;

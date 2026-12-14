@@ -36,7 +36,8 @@ test('staff owner search starts at three characters, limits results, and assigns
   const mapId = await createMap(page, 'Owner selection ' + stamp);
   await page.goto('/maps/' + mapId);
   await expect(page.getByRole('heading', { name: 'Owner selection ' + stamp })).toBeVisible();
-  const form = page.locator('form.ChakMaps-panel');
+  await page.getByRole('region', { name: 'Фишки', exact: true }).getByRole('button', { name: 'Добавить фишку' }).click();
+  const form = page.locator('.MapImageModal');
   await form.getByLabel('Имя', { exact: true }).fill('Owner test token');
   await form.getByLabel('Адрес PNG/JPG', { exact: true }).fill('/smoke-map.svg');
   const input = form.getByRole('combobox');

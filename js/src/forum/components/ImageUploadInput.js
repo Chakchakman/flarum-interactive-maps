@@ -50,7 +50,7 @@ export default class ImageUploadInput extends Component {
       <button className="Button Button--small" type="button" disabled={disabled || this.reading}
         onclick={() => this.readClipboard()}>Вставить изображение из буфера</button>
       <input className="FormControl ChakImageUpload-paste" type="text" value="" disabled={disabled || this.reading}
-        aria-label={this.attrs.pasteLabel || 'Вставить изображение из буфера'} placeholder="Или нажмите здесь Ctrl+V с изображением"
+        aria-label={this.attrs.pasteLabel || 'Вставить изображение из буфера'} placeholder="Или вставьте здесь через Ctrl+V"
         onpaste={event => this.paste(event)} oninput={event => event.target.value = ''} />
       {selectedFile && <div><span>{selectedFile.name}</span> <button type="button" className="Button Button--link" disabled={disabled}
         onclick={() => { this.error = ''; this.attrs.onSelect(null); }}>Убрать выбранный файл</button></div>}

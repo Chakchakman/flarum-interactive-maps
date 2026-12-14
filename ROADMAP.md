@@ -17,6 +17,8 @@ Player moves can be immediate or moderator-approved per map. Mobile board naviga
 
 ### Editor follow-up for owner review · 2026-12-15
 
+The editor uses separate dialogs for background replacement and token creation. Marker size and position are editable. Fog guidance reflects the availability of an uploaded background. These changes use the existing scene data.
+
 The test branch after RC1 adds drag selection for fog and overlays, direct editing of names, and shared 90° rotation with automatic fit. The [acceptance checklist](docs/QA-v1.0.md) covers these separately from the original RC1.
 
 ## Release preparation snapshot — 2026-12-04

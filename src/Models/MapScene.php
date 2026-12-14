@@ -26,6 +26,10 @@ final class MapScene
                 && ($coordinates['right'] <= $coordinates['x'] || $coordinates['bottom'] <= $coordinates['y'])) return null;
             $color = $item['color'] ?? '';
             if ($kind !== 'fog' && !GridStyle::validColor($color)) return null;
+            if ($kind === 'marker' && array_key_exists('size', $item)) {
+                if (!is_int($item['size']) || $item['size'] < 10 || $item['size'] > 32) return null;
+                $coordinates['size'] = $item['size'];
+            }
             $output[] = ['kind' => $kind, 'label' => $label, 'visible' => $item['visible'], ...$coordinates,
                 'color' => $kind === 'fog' ? '#1d2434' : strtolower($color)];
         }

@@ -84,3 +84,53 @@ test('rotated grid retains cell size and aligns offsets to the original image', 
     return [width,height,offsetX,offsetY,cell];
   }),[[480,960,7,-13,48],[960,480,973,7,48],[480,960,473,973,48],[960,480,-13,473,48]]);
 });
+
+const sign = { kind: 'marker', x: 0.25, y: 0.5, label: 'Мост', visible: true, size: 18, color: '#123456' };
+const markedMap = { sceneVersion: 'marker-v1', scene: [sign], rotation: 90 };
+const down = { pointerId: 8, clientX: 210, clientY: 90 };
+const rect = { width: 400, height: 200 };
+
+test('marker drag preserves grab offset, clamps coordinates and submits once with original scene version', async () => {
+  const calls = [];
+  const editor = new SceneEditor(async (items, version) => calls.push({ items, version }), () => {});
+  editor.startMarker(markedMap, 0, down, rect);
+  const move = { ...down, clientX: 290, clientY: 800 };
+  editor.moveMarker(move);
+  assert.deepEqual(calls, []);
+  assert.equal(markedMap.scene[0].x, 0.25);
+  await Promise.all([editor.endMarker(move), editor.endMarker(move)]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].version, 'marker-v1');
+  assert.equal(calls[0].items[0].x, 1);
+  assert.ok(Math.abs(calls[0].items[0].y - 0.3) < 1e-6);
+  assert.equal(calls[0].items[0].size, 18);
+  assert.equal(editor.markerDrag, null);
+});
+
+test('a click, foreign pointer, cancelled gesture or edited draft cannot publish a marker move', async () => {
+  const editor = new SceneEditor(() => assert.fail('unexpected write'), () => {});
+  const end = { ...down, clientY: 140 };
+  editor.startMarker(markedMap, 0, down, rect);
+  await editor.endMarker({ ...end, pointerId: 42 });
+  await editor.endMarker({ ...down, clientX: 213 });
+  assert.equal(editor.suppressClick, false);
+  editor.startMarker(markedMap, 0, down, rect);
+  editor.moveMarker(end);
+  editor.cancelMarker();
+  await editor.endMarker(end);
+  assert.equal(editor.suppressClick, true);
+  editor.edit(markedMap, 0);
+  editor.startMarker(markedMap, 0, down, rect);
+  await editor.endMarker(end);
+  assert.equal(editor.draft.x, 0.5);
+  assert.equal(markedMap.scene[0].x, 0.25);
+});
+
+test('failed direct marker save releases the preview and keeps the original data', async () => {
+  const editor = new SceneEditor(async () => { throw new Error('Слои изменились'); }, () => {});
+  editor.startMarker(markedMap, 0, down, rect);
+  await editor.endMarker({ ...down, clientX: 280 });
+  assert.equal(editor.markerDrag, null);
+  assert.equal(editor.error, 'Слои изменились');
+  assert.equal(markedMap.scene[0].y, 0.5);
+});

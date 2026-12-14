@@ -1,5 +1,9 @@
 import { apiErrorMessage } from './apiResponse.mjs';
 import { isMapRatio } from './mapViewport.mjs';
+import { displayPoint, imagePoint } from './mapOrientation.mjs';
+
+export const MARKER_SIZE = 11;
+const clamp = n => Math.max(0, Math.min(1, n));
 
 export function sceneBounds(a, b) {
   if (!a || !b || a.x === b.x || a.y === b.y) return null;
@@ -25,7 +29,7 @@ export class SceneEditor {
   }
 
   edit(map, index, kind) {
-    if (this.saving || this.draft) return;
+    if (this.saving || this.draft || this.markerDrag) return;
     this.index = index;
     this.version = map.sceneVersion;
     this.items = (map.scene ?? []).slice();
@@ -38,12 +42,60 @@ export class SceneEditor {
   }
 
   cancel() {
+    this.markerDrag = null;
     this.draft = this.placement = this.naming = this.items = null;
     this.error = '';
   }
 
+  startMarker(map, index, event, rect) {
+    if (this.markerDrag || this.saving || this.placement || this.naming) return;
+    const item = this.draft ?? map.scene[index];
+    if (item.kind !== 'marker' || !rect.width || !rect.height) return;
+    this.suppressClick = false;
+    this.markerDrag = {
+      index, id: event.pointerId, left: event.clientX, top: event.clientY, rect,
+      origin: displayPoint(item, map.rotation), angle: map.rotation,
+      version: map.sceneVersion, items: map.scene, point: null,
+    };
+  }
+
+  moveMarker(event) {
+    const drag = this.markerDrag;
+    if (!drag || drag.id !== event.pointerId || this.saving) return;
+    const dx = event.clientX - drag.left, dy = event.clientY - drag.top;
+    if (!drag.point && Math.hypot(dx, dy) < 4) return;
+    // Keep the original grab offset even on a large label or rotated canvas.
+    drag.point = imagePoint({
+      x: clamp(drag.origin.x + dx / drag.rect.width),
+      y: clamp(drag.origin.y + dy / drag.rect.height),
+    }, drag.angle);
+  }
+
+  cancelMarker() {
+    if (this.saving || !this.markerDrag) return;
+    this.markerDrag = null;
+    this.suppressClick = true;
+  }
+
+  async endMarker(event) {
+    const drag = this.markerDrag;
+    if (!drag || drag.id !== event.pointerId || this.saving) return;
+    this.moveMarker(event);
+    if (!drag.point) { this.markerDrag = null; return; }
+    this.suppressClick = true;
+    if (this.draft) {
+      Object.assign(this.draft, drag.point);
+      this.markerDrag = null;
+      return;
+    }
+    const items = drag.items.slice();
+    items[drag.index] = { ...items[drag.index], ...drag.point };
+    await this.save(items, drag.version);
+    this.markerDrag = null;
+  }
+
   rename(map, index) {
-    if (this.saving) return;
+    if (this.saving || this.markerDrag) return;
     const direct = !this.draft;
     if (direct) this.edit(map, index);
     this.naming = { original: this.draft.label, direct };

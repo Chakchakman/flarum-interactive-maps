@@ -74,14 +74,14 @@ class UpdateMapController extends ApiController implements RequestHandlerInterfa
         }
         if (array_key_exists('scene', $data)) {
             $scene = MapScene::normalize($data['scene']);
-            if ($scene === null) return $this->error('Проверьте название, цвет и координаты слоёв');
+            if ($scene === null) return $this->error('Проверьте название, цвет, размер метки и координаты слоёв');
             if (!is_string($data['sceneVersion'] ?? null) || !hash_equals(MapScene::version($map), $data['sceneVersion'])) {
                 return $this->error('Слои изменились. Обновите карту перед повторным сохранением.', 409);
             }
             $map->scene = $scene;
         }
         if (MapScene::fog($map) && !$this->backgrounds->localPath((int) $map->id, $map->background_url)) {
-            return $this->error('Для тумана войны загрузите фон с устройства');
+            return $this->error('Туман доступен для фона, сохранённого на форуме. Загрузите саму карту через «Загрузить новый фон».');
         }
         if ($map->isDirty('requires_move_approval')) {
             TokenMoveRequest::query()->where('map_id', $map->id)->delete();

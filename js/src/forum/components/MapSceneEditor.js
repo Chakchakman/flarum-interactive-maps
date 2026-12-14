@@ -1,4 +1,5 @@
 import Component from 'flarum/common/Component';
+import { MARKER_SIZE } from '../sceneEditor.mjs';
 
 const KINDS = { marker: 'Метка', overlay: 'Слой', fog: 'Область тумана' };
 const COORDINATES = { x: 'Слева, %', y: 'Сверху, %', right: 'Справа, %', bottom: 'Снизу, %' };
@@ -47,6 +48,10 @@ export default class MapSceneEditor extends Component {
         {draft.kind !== 'fog' && <label>Цвет
           <input type="color" value={draft.color} disabled={saving} onchange={event => { draft.color = event.target.value; }} />
         </label>}
+        {draft.kind === 'marker' && <label>Размер метки · {draft.size ?? MARKER_SIZE} px
+          <input type="range" aria-label="Размер метки" min="10" max="32" step="1"
+            value={draft.size ?? MARKER_SIZE} disabled={saving} oninput={event => draft.size = event.target.valueAsNumber} />
+        </label>}
         <label><input type="checkbox" checked={draft.visible} disabled={saving} onchange={event => { draft.visible = event.target.checked; }} />
           {draft.kind === 'fog' ? 'Закрыть область туманом' : 'Показывать участникам'}
         </label>
@@ -62,8 +67,11 @@ export default class MapSceneEditor extends Component {
           {placement ? 'Отменить выбор точки' : 'Указать на карте'}</button>
         <p className="ChakMaps-muted" role="status">{placement
           ? placement.first ? 'Выберите второй угол' : draft.kind === 'marker' ? 'Выберите точку на карте' : 'Протяните рамку на карте или укажите два угла.'
+          : draft.kind === 'marker' ? 'Перетащите метку или нажмите на неё, чтобы изменить название.'
           : 'Нажмите на подпись на карте, чтобы изменить название.'}</p>
-        {draft.kind === 'fog' && <p className="ChakMaps-muted">Для тумана нужен фон, загруженный на форум.</p>}
+        {draft.kind === 'fog' && <p className="ChakMaps-muted">{map.supportsFog === false
+          ? 'Для защиты скрытых мест сохраните саму карту на форуме через «Загрузить новый фон». Отдельная картинка тумана не нужна.'
+          : 'Игроки увидят закрытую область. Название тумана видно только ведущему.'}</p>}
         <div className="ChakScene-actions">
           <button type="submit" className="Button Button--primary" disabled={saving || !!placement}>Сохранить слой</button>
           <button type="button" className="Button" disabled={saving} onclick={() => editor.cancel()}>Отмена</button>

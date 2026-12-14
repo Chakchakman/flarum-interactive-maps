@@ -346,7 +346,24 @@
   cursor: text;
 }
 .ChakScene-caption:hover, .ChakScene-caption:focus-visible { outline: 2px solid #baf0e1; }
-.ChakScene-item--marker .ChakScene-caption { padding: 0; background: transparent; font-size: inherit; }
+.ChakScene-item--marker {
+  max-width: ~"min(11em, 80%)";
+  width: max-content;
+  line-height: 1.4;
+  padding: .2em .55em;
+  border-radius: .5em;
+  &:has(> .ChakScene-caption) { padding: 0; }
+  .ChakScene-caption {
+    padding: .2em .55em;
+    background: transparent;
+    font-size: inherit;
+    line-height: inherit;
+    cursor: grab;
+    touch-action: none;
+  }
+  &.is-dragging { z-index: 3; outline: 2px solid #baf0e1; }
+  &.is-dragging .ChakScene-caption { cursor: grabbing; }
+}
 .ChakScene-inline {
   position: absolute;
   z-index: 6;
@@ -367,3 +384,29 @@
 .ChakScene-nameForm .FormControl { flex: 1; min-width: 0; }
 .ChakScene-nameForm .Button { padding: 7px; width: 34px; }
 .ChakScene-nameForm .ChakMaps-error { flex-basis: 100%; }
+
+.ChakMap-backgroundButton.Button {
+  width: 100%;
+  min-height: 42px;
+  margin-bottom: 15px;
+  border-radius: 10px;
+  color: var(--text-color);
+  white-space: normal;
+}
+.ChakMap-tokens > .Button, .MapImageModal .ChakImageUpload > .Button {
+  background: var(--body-bg);
+  color: var(--text-color);
+  white-space: normal;
+  &:hover, &:focus-visible { box-shadow: inset 0 0 0 1px var(--primary-color); }
+}
+.MapImageModal-body {
+  display: grid;
+  gap: 16px;
+  > * { min-width: 0; }
+  label { display: block; font-weight: 600; margin: 0; }
+  .FormControl { font-weight: normal; margin-top: 5px; }
+  .ChakImageUpload { margin-bottom: 6px; grid-template-columns: minmax(0, 1fr); }
+  .ChakImageUpload .FormControl, .TokenOwnerInput { margin: 0; }
+  .ChakImageUpload > .Button { min-height: 38px; font-size: 14px; }
+}
+.MapImageModal-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
