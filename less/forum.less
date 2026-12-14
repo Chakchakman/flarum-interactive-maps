@@ -482,6 +482,14 @@
   .FormControl { font-weight: normal; margin-top: 5px; }
   .ChakImageUpload { margin-bottom: 6px; }
   .TokenOwnerInput { margin: 0; }
+  // Keep the submit button still when the owner field loses focus on pointerdown.
+  .TokenOwnerInput-dropdown {
+    position: absolute;
+    inset-inline-start: 0;
+    bottom: 100%;
+    z-index: 2;
+    max-height: ~"min(220px, 32vh)";
+  }
   .ChakImageUpload > .Button { min-height: 38px; font-size: 14px; }
 }
 .MapImageModal-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }

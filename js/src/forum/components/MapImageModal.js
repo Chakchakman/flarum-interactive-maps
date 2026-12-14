@@ -37,6 +37,7 @@ export default class MapImageModal extends Modal {
     this.name = this.imageUrl = this.owner = this.error = '';
     this.file = null;
     this.closed = false;
+    this.ready = false;
   }
 
   oncreate(vnode) {
@@ -47,6 +48,7 @@ export default class MapImageModal extends Modal {
   }
 
   onready() {
+    this.ready = true;
     if (this.closed || this.element.querySelector('.Modal-body :focus')) return;
     this.element.querySelector(this.mode.nameId ? '#' + this.mode.nameId : '.ChakImageUpload button')?.focus();
   }
@@ -59,6 +61,14 @@ export default class MapImageModal extends Modal {
   hide(afterClose) {
     if (this.loading || this.closed) return;
     this.closed = true;
+    // Reversing the opening transition before the first frame can leave Flarum
+    // waiting for a transitionend that will never fire.
+    if (!this.ready) {
+      this.element.classList.remove('in');
+      this.attrs.state.close();
+      afterClose?.();
+      return;
+    }
     // Page initialization closes modals. Finish this transition before routing
     // so the next dialog is not left behind a pending hide in Flarum.
     this.attrs.animateHide(afterClose);

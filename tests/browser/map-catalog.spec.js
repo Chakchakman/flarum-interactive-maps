@@ -115,8 +115,16 @@ test('an empty catalog has one create action and a player never receives catalog
   await page.goto('/maps');
   await expect(page.locator('.ChakMaps-empty')).toBeVisible();
   await expect(page.locator('.ChakMaps-addButton, .ChakMaps-deleteButton')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Создать карту' }).click();
+  // Closing before the first frame must not depend on a CSS transition event.
+  const noTransition = await page.addStyleTag({ content: '.MapImageModal { transition: none !important; }' });
+  const create = page.getByRole('button', { name: 'Создать карту', exact: true });
+  await create.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await noTransition.evaluate(node => node.remove());
+  await create.click();
+  await expect(page.locator('#chak-map-title')).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const context = await browser.newContext({ baseURL: info.project.use.baseURL });
   try {
