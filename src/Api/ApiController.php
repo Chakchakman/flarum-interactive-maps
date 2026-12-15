@@ -4,9 +4,16 @@ namespace ChakChakman\InteractiveMaps\Api;
 
 use Flarum\User\User;
 use ChakChakman\InteractiveMaps\Access\MapPermissions;
+use ChakChakman\InteractiveMaps\Access\MapSessionAccess;
 use ChakChakman\InteractiveMaps\Models\Map;
+use ChakChakman\InteractiveMaps\Models\MapEmbed;
+use ChakChakman\InteractiveMaps\Models\MapScene;
+use ChakChakman\InteractiveMaps\Images\MapBackgrounds;
 use ChakChakman\InteractiveMaps\Models\Token;
+use ChakChakman\InteractiveMaps\Models\TokenMoveRequest;
+use ChakChakman\InteractiveMaps\Models\TokenMoveVersion;
 use Flarum\Api\JsonApiResponse;
+use Illuminate\Support\Collection;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 abstract class ApiController
@@ -34,6 +41,61 @@ abstract class ApiController
         return $actor instanceof User && MapPermissions::canManage($actor);
     }
 
+    /** Embed IDs must be restricted to posts visible to this actor. */
+    protected function postMoveRequests(User $actor, Collection $embedIds, Collection $reviewEmbedIds): Collection
+    {
+        if ($embedIds->isEmpty()) return collect();
+
+        return TokenMoveRequest::query()->whereIn('embed_id', $embedIds)
+            ->where(function ($query) use ($actor, $reviewEmbedIds) {
+                $query->where('requester_id', $actor->id);
+                if ($reviewEmbedIds->isNotEmpty()) {
+                    $query->orWhere(fn ($pending) => $pending->where('status', 'pending')->whereIn('embed_id', $reviewEmbedIds));
+                }
+            })
+            ->orderBy('id')->get()->groupBy('embed_id');
+    }
+
+    protected function visibleMoveRequests(Collection $requests, Collection $tokens): array
+    {
+        $ids = $tokens->keyBy('id');
+        return $requests->filter(fn ($request) => $ids->has($request->token_id))->map->summary()->values()->all();
+    }
+
+    protected function sessionData(MapEmbed $embed, User $actor, bool $canAssign = false): array
+    {
+        return [
+            'name' => $embed->session_name ?? '',
+            'paused' => (bool) $embed->session_paused,
+            'canEdit' => $canAssign || MapSessionAccess::isGm($actor, $embed),
+            'canAssign' => $canAssign,
+            'gmUsername' => $canAssign && $embed->session_gm_id ? (User::find($embed->session_gm_id)?->username ?? '') : '',
+        ];
+    }
+
+    protected function boardData(MapEmbed $embed, bool $canManage, array $fog, MapBackgrounds $backgrounds): array
+    {
+        $map = $embed->map;
+        $background = $map->background_url;
+        $size = null;
+        if ($fog) {
+            if (!$canManage && array_intersect(['drawing', 'spell'], array_column($map->scene ?? [], 'kind'))) {
+                $path = $backgrounds->localPath((int) $map->id, $background);
+                $size = $path ? (@getimagesize($path) ?: null) : null;
+            }
+            // Including the scope and version keeps browser image caches from
+            // reusing a previous role's rendition or a previous fog revision.
+            $background .= '?postId='.$embed->post_id.'&scene='.MapScene::fogVersion($fog).($canManage ? '&staff=1' : '');
+        }
+        return [
+            'rotation' => (int) ($map->rotation ?? 0),
+            'gridSize' => (int) $map->grid_size,
+            'gridEnabled' => (bool) $map->grid_enabled,
+            'scene' => $canManage ? ($map->scene ?? []) : MapScene::publicItems($map, $fog, $size),
+            'backgroundUrl' => $background,
+        ];
+    }
+
     protected function error(string $message, int $status = 400): JsonApiResponse
     {
         return new JsonApiResponse([
@@ -52,11 +114,13 @@ abstract class ApiController
         return new JsonApiResponse($document, $status);
     }
 
-    protected function mapDocument(Map $map, bool $withTokens = false, array $meta = []): JsonApiResponse
+    protected function mapDocument(Map $map, bool $withTokens = false, array $meta = [],
+        ?Collection $tokens = null, array $attributes = []): JsonApiResponse
     {
         $document = ['data' => $this->mapResource($map)];
+        $document['data']['attributes'] = array_replace($document['data']['attributes'], $attributes);
         if ($withTokens) {
-            $tokens = $map->tokens()->with('owner')->orderBy('id')->get();
+            $tokens ??= $map->tokens()->with('owner')->orderBy('id')->get();
             $included = $tokens->map(fn (Token $token) => $this->tokenResource($token))->all();
             $document['data']['relationships'] = [
                 'tokens' => [
@@ -120,6 +184,10 @@ abstract class ApiController
             'gridOffsetY' => (int) $map->grid_offset_y,
             'gridEnabled' => (bool) $map->grid_enabled,
             'snapToGrid' => (bool) $map->snap_to_grid,
+            'requiresMoveApproval' => (bool) $map->requires_move_approval,
+            'rotation' => (int) ($map->rotation ?? 0),
+            'scene' => $map->scene ?? [],
+            'sceneVersion' => MapScene::version($map),
         ];
         if ($withTokens) {
             $data['tokens'] = $map->tokens()->with('owner')->orderBy('id')->get()->map(fn (Token $token) => $this->tokenData($token))->all();
@@ -129,6 +197,15 @@ abstract class ApiController
 
     // Caller must hold the token row lock and have checked current access.
     protected function applyTokenMove(Token $token, array $data): JsonApiResponse
+    {
+        $target = $this->tokenMoveTarget($token, $data);
+        if ($target instanceof JsonApiResponse) return $target;
+        $this->saveTokenPosition($token, ...$target);
+        TokenMoveRequest::query()->where('token_id', $token->id)->delete();
+        return $this->document($this->tokenResource($token));
+    }
+
+    protected function tokenMoveTarget(Token $token, array $data): array|JsonApiResponse
     {
         if (!isset($data['x'], $data['y']) || !is_numeric($data['x']) || !is_numeric($data['y'])) {
             return $this->error('Нужны координаты x и y');
@@ -144,19 +221,23 @@ abstract class ApiController
                 'detail' => 'Обновите страницу перед перемещением фишки.',
             ]]], 428);
         }
-        if (!hash_equals(\ChakChakman\InteractiveMaps\Models\TokenMoveVersion::forToken($token), $data['moveVersion'])) {
+        if (!hash_equals(TokenMoveVersion::forToken($token), $data['moveVersion'])) {
             return new JsonApiResponse(['errors' => [[
                 'status' => '409', 'code' => 'token_move_conflict',
                 'detail' => 'Фишка уже изменена в другом окне. Положение обновлено; повторите перемещение.',
                 'meta' => ['currentToken' => $this->tokenResource($token)],
             ]]], 409);
         }
+        return [$x, $y];
+    }
+
+    protected function saveTokenPosition(Token $token, float $x, float $y): void
+    {
         $token->x = $x;
         $token->y = $y;
         $token->save();
         // PDO may round float bindings: return the actual stored state/version.
         $token->refresh();
-        return $this->document($this->tokenResource($token));
     }
 
     protected function tokenData(Token $token): array
@@ -165,13 +246,15 @@ abstract class ApiController
         return [
             'id' => $token->id,
             'mapId' => $token->map_id,
-            'moveVersion' => \ChakChakman\InteractiveMaps\Models\TokenMoveVersion::forToken($token),
+            'moveVersion' => TokenMoveVersion::forToken($token),
             'name' => $token->name,
             'imageUrl' => $token->image_url,
             'x' => (float) $token->x,
             'y' => (float) $token->y,
             'ownerUserId' => $token->owner_user_id,
             'ownerUsername' => $owner ? $owner->username : null,
+            'hidden' => (bool) $token->hidden,
+            'condition' => $token->condition,
         ];
     }
 }

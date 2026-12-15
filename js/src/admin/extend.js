@@ -21,4 +21,14 @@ export default [
     'moderate',
     94
   ),
+  new Extend.Admin().permission(
+    () => ({
+      icon: 'fas fa-check',
+      label: 'Подтверждать перемещения фишек',
+      permission: 'chakchakman-interactive-maps.token.reviewMoves',
+      tagScoped: false,
+    }),
+    'moderate',
+    93
+  ),
 ];

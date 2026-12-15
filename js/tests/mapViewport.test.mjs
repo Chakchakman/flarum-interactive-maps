@@ -1,8 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { viewportLayout, clampZoom } from '../src/forum/mapViewport.mjs';
+import { viewportLayout, clampZoom, clampMapPointToViewport } from '../src/forum/mapViewport.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.00001, `Expected ${actual} close to ${expected}`);
+
+test('keeps a keyboard cursor inside the visible image after zoom and pan', () => {
+  const clipped = viewportLayout(800, 600, 400, 300, 200, 100, -50);
+  const point = { x: 0.95, y: 0.05 };
+  const visible = clampMapPointToViewport(point, clipped, 400, 300);
+  near(visible.x, 0.625);
+  near(visible.y, 1 / 3);
+  const fitted = viewportLayout(800, 600, 400, 300, 100);
+  assert.deepEqual(clampMapPointToViewport(point, fitted, 400, 300), point);
+});
 
 test('fits landscape image inside bounded 600x460 viewport at 100%', () => {
   const x = viewportLayout(2400, 1200, 600, 460);

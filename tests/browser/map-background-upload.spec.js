@@ -13,6 +13,7 @@ async function upload(page, path, file, fields = {}, status = 200) {
 test('create from a device file, replace with JPEG and retry a rejected file without changing tokens or grid', async ({ page }) => {
   await login(page); await mapImage(page); const png = await raster(page); const jpeg = await raster(page, 'image/jpeg');
   await page.goto('/maps');
+  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
   await expect(page.getByPlaceholder('введите название карты', { exact: true })).toBeVisible();
   await page.locator('#chak-map-title').fill('Device map ' + Date.now());
   await page.locator('#chak-map-background-file').setInputFiles(png);
@@ -20,7 +21,7 @@ test('create from a device file, replace with JPEG and retry a rejected file wit
   await page.getByRole('button', { name: 'Убрать выбранный файл', exact: true }).click();
   await expect(page.locator('#chak-map-background-url')).toBeEnabled();
   await page.locator('#chak-map-background-file').setInputFiles(png);
-  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Создать карту', exact: true }).click();
   await page.waitForURL(/\/maps\/\d+$/);
   const mapId = new URL(page.url()).pathname.split('/').pop();
   const first = await api(page, 'GET', 'chak-maps/' + mapId);
@@ -30,18 +31,21 @@ test('create from a device file, replace with JPEG and retry a rejected file wit
   expect(image.status()).toBe(200); expect(image.headers()['content-type']).toBe('image/png');
   expect(image.headers()['cache-control']).toBe('private, no-store');
   await expect(page.locator('.ChakMap-board')).toBeVisible();
-  await expect(page.getByPlaceholder('Имя фишки', { exact: true })).toBeVisible();
+  await expect(page.locator('#chak-token-name, #chak-map-replace-background')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Добавить фишку' })).toBeVisible();
   await api(page, 'PATCH', 'chak-maps/' + mapId, { gridSize: 80, gridColor: '#123456' });
   await api(page, 'POST', 'chak-maps/' + mapId + '/tokens', { name: 'Retained token', imageUrl: '/smoke-map.svg', ownerUsername: 'smokeadmin' }, 201, 'chak-tokens');
   const before = await api(page, 'GET', 'chak-maps/' + mapId);
+  await page.getByRole('button', { name: 'Загрузить новый фон' }).click();
   await page.locator('#chak-map-replace-background').setInputFiles(jpeg);
   await expect.poll(async () => (await api(page, 'GET', 'chak-maps/' + mapId)).data.attributes.backgroundUrl).not.toBe(oldUrl);
-  await expect(page.locator('#chak-map-replace-background')).toBeEnabled();
+  await expect(page.locator('.MapImageModal')).toHaveCount(0);
   const after = await api(page, 'GET', 'chak-maps/' + mapId);
   expect(after.data.attributes.gridSize).toBe(80); expect(after.data.attributes.gridColor).toBe('#123456');
   expect(after.included).toEqual(before.included);
   expect((await page.request.get(after.data.attributes.backgroundUrl)).headers()['content-type']).toBe('image/jpeg');
   expect((await page.request.get(oldUrl)).status()).toBe(404);
+  await page.getByRole('button', { name: 'Загрузить новый фон' }).click();
   await page.locator('#chak-map-replace-background').setInputFiles({ name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('<svg/>') });
   await expect(page.locator('.ChakMaps-error')).toContainText('Выберите настоящее изображение');
   expect((await api(page, 'GET', 'chak-maps/' + mapId)).data.attributes.backgroundUrl).toBe(after.data.attributes.backgroundUrl);
@@ -88,18 +92,20 @@ test('invalid create does not publish a partial map; an upload network error pre
   const title = 'Rejected image ' + Date.now();
   await upload(page, 'chak-maps', { name: 'fake.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not JPEG') }, { title }, 422);
   expect((await api(page, 'GET', 'chak-maps')).data.some(map => map.attributes.title === title)).toBe(false);
-  await page.goto('/maps'); await page.locator('#chak-map-title').fill(title);
+  await page.goto('/maps');
+  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.locator('#chak-map-title').fill(title);
   await page.locator('#chak-map-background-file').setInputFiles(png);
   let failures = 0;
   await page.route('**/api/chak-maps', async route => {
     if (route.request().method() === 'POST' && failures++ === 0) await route.fulfill({ status: 503, contentType: 'application/json', body: '{"errors":[{"detail":"Temporary upload failure"}]}' });
     else await route.continue();
   });
-  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Создать карту', exact: true }).click();
   await expect(page.locator('.ChakMaps-error')).toContainText('Temporary upload failure');
   await expect(page.locator('#chak-map-title')).toHaveValue(title);
   await expect(page.locator('#chak-map-background-file').locator('..')).toContainText(png.name);
-  await page.getByRole('button', { name: 'Создать карту', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Создать карту', exact: true }).click();
   await page.waitForURL(/\/maps\/\d+$/);
   expect(failures).toBe(2);
 });
@@ -120,6 +126,7 @@ test('a map read begun before background upload cannot restore the old backgroun
   await page.getByRole('button', { name: 'Обновить позиции', exact: true }).click();
   await ready;
   const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chak-maps/' + mapId + '/background');
+  await page.getByRole('button', { name: 'Загрузить новый фон' }).click();
   await page.locator('#chak-map-replace-background').setInputFiles(png);
   const uploadResponse = await saved; expect(uploadResponse.status()).toBe(200);
   const expectedUrl = (await uploadResponse.json()).data.attributes.backgroundUrl;

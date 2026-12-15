@@ -3,11 +3,12 @@
 namespace ChakChakman\InteractiveMaps\Api;
 
 use ChakChakman\InteractiveMaps\Access\MapPermissions;
+use ChakChakman\InteractiveMaps\Access\MapSessionAccess;
+use ChakChakman\InteractiveMaps\Access\PostMapAccess;
 use ChakChakman\InteractiveMaps\Images\TokenImages;
+use ChakChakman\InteractiveMaps\Models\MapScene;
 use ChakChakman\InteractiveMaps\Models\Token;
-use ChakChakman\InteractiveMaps\Models\MapEmbed;
 use Flarum\Http\RequestUtil;
-use Flarum\Post\Post;
 use Laminas\Diactoros\Response;
 use Laminas\Diactoros\Stream;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -25,11 +26,13 @@ final class ShowTokenImageController extends ApiController implements RequestHan
         $tokenId = $this->id($request);
         $key = (string) ($request->getQueryParams()['file'] ?? '');
         if (!preg_match('/^[a-f0-9]{32}$/D', $key)) return $this->error('Изображение недоступно', 404)->withHeader('Cache-Control', 'private, no-store');
-        $token = Token::query()->whereHas('map')->find($tokenId);
-        if (!$token || $token->image_url !== $this->images->url($tokenId, $key)) return $this->error('Изображение недоступно', 404)->withHeader('Cache-Control', 'private, no-store');
-        if (!MapPermissions::canManage($actor) && !Post::query()->whereVisibleTo($actor)->where('posts.type', 'comment')
-            ->whereIn('posts.id', MapEmbed::query()->where('map_id', $token->map_id)->select('post_id'))->exists()) {
-            return $this->error('Изображение недоступно', 404)->withHeader('Cache-Control', 'private, no-store');
+        $token = Token::query()->with('map')->find($tokenId);
+        if (!$token?->map || $token->image_url !== $this->images->url($tokenId, $key)) return $this->error('Изображение недоступно', 404)->withHeader('Cache-Control', 'private, no-store');
+        if (!MapPermissions::canManage($actor)) {
+            $embeds = PostMapAccess::visibleEmbeds($actor, (int) $token->map_id);
+            $visible = MapSessionAccess::canSeeToken($actor, $token, MapScene::fog($token->map), false);
+            if (!$visible) $embeds->where('session_gm_id', $actor->id);
+            if (!$embeds->exists()) return $this->error('Изображение недоступно', 404)->withHeader('Cache-Control', 'private, no-store');
         }
         $path = $this->images->path($tokenId, $key.'.png') ?? $this->images->path($tokenId, $key.'.jpg');
         if (!$path) return $this->error('Изображение недоступно', 404)->withHeader('Cache-Control', 'private, no-store');

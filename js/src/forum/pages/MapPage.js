@@ -1,5 +1,7 @@
+import { dragToken, pointStyle } from '../mapOrientation.mjs';
 import { terminalMoveError } from '../tokenMoveConflict.mjs';
-import ImageUploadInput from '../components/ImageUploadInput';
+import MapImageModal from '../components/MapImageModal';
+import Button from 'flarum/common/components/Button';
 import UploadTokenImageModal from '../components/UploadTokenImageModal';
 import Page from 'flarum/common/components/Page';
 import Link from 'flarum/common/components/Link';
@@ -14,12 +16,13 @@ import { LatestTokenMoveQueue } from '../tokenMoveQueue.mjs';
 import { DebouncedGridSaveQueue } from '../gridSaveQueue.mjs';
 import { FALLBACK_IMAGE, gridMetrics, snapToCellCenter, validImageSize } from '../gridGeometry.mjs';
 import MapBoard from '../components/MapBoard';
+import MapSceneEditor from '../components/MapSceneEditor';
+import { SceneEditor } from '../sceneEditor.mjs';
+import TokenPresentationModal from '../components/TokenPresentationModal';
 import { mapEmbedCode } from '../mapEmbedCode.mjs';
-import TokenOwnerInput from '../components/TokenOwnerInput';
 import AssignTokenOwnerModal from '../components/AssignTokenOwnerModal';
 import { gridStyle } from '../gridStyle.mjs';
 
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const GRID_FIELDS = ['gridSize', 'gridOffsetX', 'gridOffsetY', 'gridEnabled', 'snapToGrid', 'gridColor', 'gridLineWidth'];
 const gridSettings = (map) => Object.fromEntries(GRID_FIELDS.map((key) => [key, map[key]]));
 let nextPatternId = 0;
@@ -35,11 +38,11 @@ export default class MapPage extends Page {
     this.error = '';
     this.exportMessage = '';
     this.uploadingBackground = false;
-    this.tokenName = '';
-    this.tokenImageUrl = '';
-    this.tokenFile = null;
-    this.tokenOwner = '';
-    this.adding = false;
+    this.changingMoveMode = false;
+    this.rotating = false;
+    this.sceneEditor = new SceneEditor((items, version) => this.saveScene(items, version), () => {
+      if (!this.removed) m.redraw();
+    });
     this.dragging = null;
     this.refreshTimer = null;
     this.removed = false;
@@ -164,7 +167,10 @@ export default class MapPage extends Page {
   }
 
   hasPendingLocalChanges() {
-    return this.uploadingBackground || !!this.dragging || this.moves.hasPending() || this.gridUpdates.hasPending();
+    return this.uploadingBackground || this.rotating || this.changingMoveMode || this.sceneEditor.saving
+      || !!this.sceneEditor.spell?.drag || !!this.sceneEditor.pencil?.drag
+      || !!this.sceneEditor.markerDrag || !!this.sceneEditor.placement?.drag || !!this.dragging
+      || this.moves.hasPending() || this.gridUpdates.hasPending();
   }
 
   async refresh(silent = false) {
@@ -247,6 +253,7 @@ export default class MapPage extends Page {
     this.localRevision += 1;
     const rect = event.currentTarget.closest('.ChakMap-canvas').getBoundingClientRect();
     this.dragging = {
+      angle: this.map.rotation,
       token, element: event.currentTarget, rect,
       pointerId: event.pointerId, origX: token.x, origY: token.y, moveVersion: token.moveVersion,
     };
@@ -255,11 +262,7 @@ export default class MapPage extends Page {
 
   move(event) {
     if (!this.dragging || event.pointerId !== this.dragging.pointerId) return;
-    const { token, element, rect } = this.dragging;
-    token.x = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    token.y = clamp((event.clientY - rect.top) / rect.height, 0, 1);
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
+    dragToken(this.dragging, event);
   }
 
   end(event) {
@@ -274,8 +277,7 @@ export default class MapPage extends Page {
       token.x = snapToCellCenter(token.x, metrics.width, metrics.cell, metrics.offsetX);
       token.y = snapToCellCenter(token.y, metrics.height, metrics.cell, metrics.offsetY);
     }
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
+    Object.assign(element.style, pointStyle(token, this.map.rotation));
     this.localRevision += 1;
     this.moves.enqueue(
       token.id,
@@ -308,51 +310,104 @@ export default class MapPage extends Page {
     m.redraw();
   }
 
-  async addToken(event) {
-    event.preventDefault();
-    if (this.adding) return;
-    this.adding = true;
+  async rotateMap(step) {
+    if (!this.canManage || this.hasPendingLocalChanges() || this.sceneEditor.draft) return;
+    this.rotating = true;
+    ++this.localRevision;
+    this.error = '';
     try {
-      let upload;
-      if (this.tokenFile) {
-        upload = new FormData(); upload.append('name', this.tokenName.trim()); upload.append('ownerUsername', this.tokenOwner.trim()); upload.append('image', this.tokenFile);
-      }
-      await app.request({
-        method: 'POST', url: endpoint(`chak-maps/${this.mapId}/tokens`),
-        body: upload || resourceBody('chak-tokens', {
-          name: this.tokenName.trim(),
-          imageUrl: this.tokenImageUrl.trim(),
-          ownerUsername: this.tokenOwner.trim(),
-        }),
-        ...(upload ? { serialize: value => value } : {}), errorHandler: () => {},
+      const rotation = ((this.map.rotation ?? 0) + step + 360) % 360;
+      const response = await app.request({
+        method: 'PATCH', url: endpoint(`chak-maps/${this.mapId}`),
+        body: resourceBody('chak-maps', { rotation }), errorHandler: () => {},
       });
-      this.tokenName = '';
-      this.tokenFile = null;
-      this.error = '';
-      await this.refresh();
+      if (!this.removed) {
+        this.map.rotation = normalizeMapResponse(response).rotation;
+        this.lastRemoteSnapshot = null;
+      }
     } catch (error) {
-      this.error = displayError(error);
+      this.error = 'Не удалось повернуть карту. ' + displayError(error);
     } finally {
-      this.adding = false;
-      m.redraw();
+      this.rotating = false;
+      if (!this.removed) m.redraw();
     }
   }
 
-  async uploadBackground(file) {
-    if (!file || this.uploadingBackground || !this.canManage || !this.map) return;
-    if (this.hasPendingLocalChanges()) { this.error = 'Дождитесь сохранения фишек и сетки перед заменой фона.'; return; }
-    if (file.size > 10 * 1024 * 1024) { this.error = 'Изображение: не более 10 МиБ.'; return; }
-    this.uploadingBackground = true; this.localRevision++; this.error = '';
+  async saveMoveMode(requiresMoveApproval) {
+    if (!this.canManage || !this.map || this.changingMoveMode) return;
+    this.changingMoveMode = true;
+    ++this.localRevision;
+    this.error = '';
     try {
-      const body = new FormData(); body.append('image', file);
+      const response = await app.request({
+        method: 'PATCH',
+        url: endpoint(`chak-maps/${this.mapId}`),
+        body: resourceBody('chak-maps', { requiresMoveApproval }),
+        errorHandler: () => {},
+      });
+      if (!this.removed) this.map.requiresMoveApproval = normalizeMapResponse(response).requiresMoveApproval;
+    } catch (error) {
+      this.error = 'Не удалось сохранить режим перемещения: ' + displayError(error);
+    } finally {
+      this.changingMoveMode = false;
+      if (!this.removed) m.redraw();
+    }
+  }
+
+  async saveScene(scene, sceneVersion) {
+    if (!this.canManage) throw new Error('Нет доступа к редактору карты.');
+    ++this.localRevision;
+    const response = await app.request({
+      method: 'PATCH', url: endpoint(`chak-maps/${this.mapId}`),
+      body: resourceBody('chak-maps', { scene, sceneVersion }),
+      errorHandler: () => {},
+    });
+    if (this.removed) return;
+    const updated = normalizeMapResponse(response);
+    this.map.scene = updated.scene;
+    this.map.sceneVersion = updated.sceneVersion;
+  }
+
+  async addToken({ name, imageUrl, ownerUsername, file }) {
+    if (this.removed || !this.canManage) throw new Error('Нет доступа к редактору карты.');
+    let body;
+    if (file) {
+      body = new FormData();
+      body.append('name', name);
+      body.append('ownerUsername', ownerUsername);
+      body.append('image', file);
+    } else {
+      body = resourceBody('chak-tokens', { name, imageUrl, ownerUsername });
+    }
+    const response = await app.request({
+      method: 'POST', url: endpoint(`chak-maps/${this.mapId}/tokens`), body,
+      ...(file ? { serialize: value => value } : {}), errorHandler: () => {},
+    });
+    if (this.removed) return;
+    // A poll may already include this token, or still be returning the old list.
+    ++this.localRevision;
+    this.lastRemoteSnapshot = null;
+    const token = normalizeToken(response.data);
+    if (!this.map.tokens.some(item => item.id === token.id)) this.map.tokens.push(token);
+    m.redraw();
+  }
+
+  async uploadBackground(file) {
+    if (this.removed || !this.canManage) throw new Error('Нет доступа к редактору карты.');
+    if (this.hasPendingLocalChanges()) throw new Error('Дождитесь сохранения изменений перед заменой фона.');
+    this.uploadingBackground = true;
+    this.localRevision++;
+    try {
+      const body = new FormData();
+      body.append('image', file);
       const response = await app.request({ method: 'POST', url: endpoint(`chak-maps/${this.mapId}/background`),
         body, serialize: value => value, errorHandler: () => {} });
       if (!this.removed) {
         this.map.backgroundUrl = normalizeMapResponse(response).backgroundUrl;
-        this.loadBackgroundDimensions(this.map.backgroundUrl); this.lastRemoteSnapshot = null;
+        this.map.supportsFog = true;
+        this.loadBackgroundDimensions(this.map.backgroundUrl);
+        this.lastRemoteSnapshot = null;
       }
-    } catch (error) {
-      if (!this.removed) this.error = 'Не удалось загрузить фон: ' + displayError(error);
     } finally {
       this.uploadingBackground = false;
       if (!this.removed) m.redraw();
@@ -403,21 +458,27 @@ export default class MapPage extends Page {
         {this.error && <p className="ChakMaps-error">{this.error}</p>}
         <div className="ChakMap-layout">
           <div className="ChakMap-stage">
-            <MapBoard map={map} metrics={metrics} readOnly={this.uploadingBackground} gridPatternId={this.gridPatternId}
+            <MapBoard map={map} metrics={metrics} readOnly={this.uploadingBackground || this.rotating} gridPatternId={this.gridPatternId}
+              editor={this.canManage ? this.sceneEditor : null}
+              onRotate={this.canManage ? step => this.rotateMap(step) : null}
+              rotationDisabled={this.hasPendingLocalChanges() || !!this.sceneEditor.draft}
               canMoveToken={(token) => this.isMine(token)}
               onTokenPointerDown={(event, token) => this.begin(event, token)} />
             <p className="ChakMaps-muted">Редактор для мастеров: перемещайте фишки и назначайте владельцев. Игроки управляют своими фишками в сообщениях обсуждений.</p>
           </div>
           <div className="ChakMap-sidebar">
-            {this.canManage && <section className="ChakMaps-panel">
-              <label for="chak-map-replace-background">Загрузить новый фон с устройства</label>
-              <ImageUploadInput id="chak-map-replace-background" pasteLabel="Вставить новый фон из буфера" disabled={this.uploadingBackground} onSelect={file => this.uploadBackground(file)} />
-              <p className="ChakMaps-muted">PNG или JPEG, до 10 МиБ. Фишки и настройки сетки сохраняются.</p>
-              {this.uploadingBackground && <p role="status">Загружаем фон…</p>}
-            </section>}
+            {this.canManage && <Button className="Button Button--block ChakMap-backgroundButton" icon="fas fa-image"
+              aria-haspopup="dialog" disabled={this.uploadingBackground || !!this.sceneEditor.spell || !!this.sceneEditor.pencil}
+              onclick={() => app.modal.show(MapImageModal, { mode: 'background', onSave: file => this.uploadBackground(file) })}>
+              Загрузить новый фон
+            </Button>}
 
-            <section className="ChakMaps-panel">
+            <section className="ChakMaps-panel ChakMap-tokens" aria-label="Фишки">
               <h3>Фишки ({map.tokens.length})</h3>
+              {this.canManage && <Button className="Button Button--block" icon="fas fa-plus" aria-haspopup="dialog"
+                onclick={() => app.modal.show(MapImageModal, { mode: 'token', onSave: data => this.addToken(data) })}>
+                Добавить фишку
+              </Button>}
               {!map.tokens.length && <p className="ChakMaps-muted">Фишек пока нет.</p>}
               {map.tokens.map((token) => (
                 <div className="ChakMap-tokenRow" key={token.id}>
@@ -427,11 +488,28 @@ export default class MapPage extends Page {
                     aria-label={'Изменить изображение: ' + token.name} onclick={() => this.changeTokenImage(token)}>▧</button>}
                   {this.canManage && <button className="Button Button--icon" title="Назначить пользователя"
                     aria-label={'Назначить владельца: ' + token.name} onclick={() => this.assign(token)}>✎</button>}
+                  {this.canManage && <button type="button" className="Button Button--icon" title="Видимость и состояние"
+                    aria-label={'Видимость и состояние: ' + token.name}
+                    onclick={() => app.modal.show(TokenPresentationModal, { token, onSaved: () => void this.refresh() })}>◉</button>}
                 </div>
               ))}
             </section>
             {this.canManage && (
               <>
+                <MapSceneEditor map={map} editor={this.sceneEditor} />
+                <section className="ChakMaps-panel">
+                  <h3>Перемещение фишек</h3>
+                  <label for="chak-move-mode">Режим перемещения игроков</label>
+                  <select id="chak-move-mode" className="FormControl" disabled={this.changingMoveMode}
+                    value={map.requiresMoveApproval ? 'review' : 'free'}
+                    onchange={event => this.saveMoveMode(event.target.value === 'review')}>
+                    <option value="free">Свободное перемещение</option>
+                    <option value="review">С подтверждением модератора</option>
+                  </select>
+                  {this.changingMoveMode
+                    ? <p role="status">Сохраняем режим…</p>
+                    : <p className="ChakMaps-muted">При смене режима открытые заявки снимаются.</p>}
+                </section>
                 <section className="ChakMaps-panel">
                   <h3>Настройки сетки</h3>
                   <label for="chak-grid-color">Цвет сетки</label>
@@ -451,21 +529,6 @@ export default class MapPage extends Page {
                   <label><input type="checkbox" checked={map.gridEnabled} onchange={(e) => this.saveGrid({ gridEnabled: e.target.checked })} /> Показывать сетку</label>
                   <label><input type="checkbox" checked={map.snapToGrid} onchange={(e) => this.saveGrid({ snapToGrid: e.target.checked })} /> Привязывать фишки</label>
                 </section>
-                <form className="ChakMaps-panel" onsubmit={this.addToken.bind(this)}>
-                  <h3>Добавить фишку</h3>
-                  <label for="chak-token-name">Имя</label>
-                  <input id="chak-token-name" className="FormControl" required value={this.tokenName} oninput={(e) => this.tokenName = e.target.value} placeholder="Имя фишки" />
-                  <label for="chak-token-image">Адрес PNG/JPG</label>
-                  <input id="chak-token-image" className="FormControl" required={!this.tokenFile} disabled={this.adding || !!this.tokenFile} value={this.tokenImageUrl} oninput={(e) => this.tokenImageUrl = e.target.value} />
-                  <label for="chak-token-file">Или изображение с устройства / из буфера</label>
-                  <ImageUploadInput id="chak-token-file" pasteLabel="Вставить изображение новой фишки из буфера" selectedFile={this.tokenFile} disabled={this.adding}
-                    onSelect={file => { this.tokenFile = file; this.error = ''; }} />
-                  <p className="ChakMaps-muted">PNG/JPEG до 10 МиБ; сохраняется версия до 512 px с исходными пропорциями.</p>
-                  <label for="chak-token-owner-new">Владелец (username в Flarum)</label>
-                  <TokenOwnerInput id="chak-token-owner-new" value={this.tokenOwner}
-                    onchange={(value) => this.tokenOwner = value} disabled={this.adding} />
-                  <button className="Button Button--primary" type="submit" disabled={this.adding}>Добавить</button>
-                </form>
               </>
             )}
           </div>

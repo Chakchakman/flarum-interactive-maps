@@ -26,7 +26,7 @@ export default class UploadTokenImageModal extends Modal {
   }
   content() {
     return <form className="Modal-body" onsubmit={event => this.save(event)}>
-      <ImageUploadInput id="chak-token-replace-image" fileLabel="Выбрать изображение фишки с устройства" pasteLabel="Вставить изображение фишки из буфера" selectedFile={this.file} disabled={this.loading} onSelect={file => this.file = file} />
+      <ImageUploadInput id="chak-token-replace-image" fileLabel="Выбрать изображение фишки с устройства" selectedFile={this.file} disabled={this.loading} onSelect={file => this.file = file} />
       <p className="ChakMaps-muted">PNG или JPEG. Изображение уменьшается до 512 px с сохранением пропорций.</p>
       {this.error && <p role="alert" className="ChakMaps-error">{this.error}</p>}
       <Button type="submit" className="Button Button--primary" disabled={!this.file || this.loading} loading={this.loading}>Сохранить изображение</Button>
