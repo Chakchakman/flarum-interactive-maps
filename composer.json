@@ -1,8 +1,8 @@
 
 {
   "name": "chakchakman/flarum-interactive-maps",
-  "description": "Interactive tabletop RPG maps inside Flarum discussions, with square grids, assigned tokens and synchronized movement",
-  "keywords": ["flarum", "flarum-extension", "tabletop", "rpg", "maps"],
+  "description": "Interactive RPG maps for Flarum 2 discussions with synchronized tokens, move approval, fog of war, drawing tools and per-post game sessions",
+  "keywords": ["flarum", "flarum-extension", "tabletop", "rpg", "maps", "fog-of-war"],
   "type": "flarum-extension",
   "license": "MIT",
   "homepage": "https://github.com/Chakchakman/flarum-interactive-maps",

@@ -441,11 +441,12 @@ export default class EmbeddedPostMap extends Component {
           </ul>}
           {this.reviewError && <p className="ChakMaps-error" role="alert">{this.reviewError}</p>}
         </section>}
-        {this.moveRequests.map(request => {
+        {this.moveRequests.flatMap(request => {
           const token = this.map.tokens.find(item => Number(item.id) === request.tokenId);
-          if (!token || Number(token.ownerUserId) !== actorId) return null;
+          // A reviewer can also own a token. Mithril cannot mix keyed rows and nulls.
+          if (!token || Number(token.ownerUserId) !== actorId) return [];
           const message = request.status === 'pending' ? 'Ход ждёт подтверждения' : feedback[request.status];
-          return <p key={request.id} className="ChakMaps-muted" role="status">{token.name} · {message}</p>;
+          return [<p key={request.id} className="ChakMaps-muted" role="status">{token.name} · {message}</p>];
         })}
       </>
     );

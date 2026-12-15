@@ -45,6 +45,8 @@ jobs:
         run: php tests/embedPresentationTest.php
       - name: Test strict grid style validation
         run: php tests/gridStyleTest.php
+      - name: Test drawing and spell limits and fog filtering
+        run: php tests/mapArtTest.php
 
   javascript-build:
     name: JavaScript production build
@@ -103,7 +105,7 @@ jobs:
     needs: javascript-build
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 16
     services:
       mysql:
         image: mariadb:11.8
@@ -163,6 +165,8 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused --retry-delay 1 --max-time 30 http://127.0.0.1:8888/ >/dev/null
           kill -0 "$server"
           node installed-archive.cjs
+      - name: Upgrade a populated v0.3.0 database and repeat migrations
+        run: bash package/tests/archive/upgrade.sh
 
   lab-script:
     name: Windows lab script checks

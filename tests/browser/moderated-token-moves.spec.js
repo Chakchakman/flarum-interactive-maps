@@ -145,6 +145,27 @@ test('moderated maps retain the token position until authorized approval and kee
     await decision(admin, pending.id, 'approve', 404);
     await api(player, 'POST', move, { x: 0.9, y: 0.9 }, 200, 'chak-tokens');
     expect(await current()).toMatchObject({ x: 0.9, y: 0.9 });
+
+    // A reviewer who also plays sees both requests, but only their own status.
+    await reviewGrant(admin, [...original, group]);
+    await saveMode('review');
+    await submit(player, 0.4, 0.6);
+    const own = (await api(admin, 'POST', 'chak-maps/' + mapId + '/tokens', {
+      name: 'Reviewer figure', imageUrl: '/smoke-map.svg', ownerUsername: reviewer.username,
+    }, 201, 'chak-tokens')).data;
+    const ownBase = base + '/tokens/' + own.id;
+    const proposed = await api(moderator, 'POST', ownBase + '/move',
+      { x: 0.7, y: 0.2, moveVersion: own.attributes.moveVersion }, 202, 'chak-tokens');
+    await moderator.goto(target.url);
+    const rows = moderation.getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    const approveButton = { name: 'Подтвердить' };
+    await expect(rows.filter({ hasText: 'Player figure' }).getByRole('button', approveButton)).toBeEnabled();
+    await expect(rows.filter({ hasText: 'Reviewer figure' }).getByRole('button', approveButton)).toBeDisabled();
+    await expect(savedPost(moderator, target.id).locator('.ChakMapEmbed [role="status"]'))
+      .toHaveText(['Reviewer figure · Ход ждёт подтверждения']);
+    await api(moderator, 'PATCH', ownBase + '/move-requests/' + proposed.meta.moveRequest.id,
+      { decision: 'approve' }, 403, 'chak-token-move-requests');
     expect(errors).toEqual([]);
   } finally {
     await reviewGrant(admin, original);
