@@ -44,6 +44,12 @@ class UpdateMapController extends ApiController implements RequestHandlerInterfa
             if (!$this->url($data['backgroundUrl'])) return $this->error('Неверная ссылка на фон');
             $map->background_url = $data['backgroundUrl'];
         }
+        if (array_key_exists('rotation', $data)) {
+            if (!in_array($data['rotation'], [0, 90, 180, 270], true)) {
+                return $this->error('Допустимый угол поворота — 0°, 90°, 180° или 270°.');
+            }
+            $map->rotation = $data['rotation'];
+        }
         if (array_key_exists('gridSize', $data)) {
             $size = filter_var($data['gridSize'], FILTER_VALIDATE_INT);
             if ($size === false || $size < 12 || $size > 256) return $this->error('Размер сетки: от 12 до 256 пикселей');
@@ -68,14 +74,14 @@ class UpdateMapController extends ApiController implements RequestHandlerInterfa
         }
         if (array_key_exists('scene', $data)) {
             $scene = MapScene::normalize($data['scene']);
-            if ($scene === null) return $this->error('Проверьте название, цвет и координаты слоёв');
+            if ($scene === null) return $this->error('Проверьте название, цвет, размеры и координаты слоёв. Если рисунок большой, сократите число штрихов.');
             if (!is_string($data['sceneVersion'] ?? null) || !hash_equals(MapScene::version($map), $data['sceneVersion'])) {
                 return $this->error('Слои изменились. Обновите карту перед повторным сохранением.', 409);
             }
             $map->scene = $scene;
         }
         if (MapScene::fog($map) && !$this->backgrounds->localPath((int) $map->id, $map->background_url)) {
-            return $this->error('Для тумана войны загрузите фон с устройства');
+            return $this->error('Туман доступен для фона, сохранённого на форуме. Загрузите саму карту через «Загрузить новый фон».');
         }
         if ($map->isDirty('requires_move_approval')) {
             TokenMoveRequest::query()->where('map_id', $map->id)->delete();

@@ -92,10 +92,10 @@ test('rejects missing geometry, unknown shapes and unsupported units or directio
   assert.equal(spellAreaGeometry(circle, { ...landscape, width: 0 }), null);
   assert.equal(spellAreaGeometry(circle, { ...landscape, cell: Infinity }), null);
   assert.equal(spellAreaGeometry({ ...circle, cells: 10 }, { ...landscape, cell: Number.MAX_VALUE }), null);
-  for (const cells of [0, 1.5, 11, '2', NaN]) {
+  for (const cells of [0, 0.25, 1.75, 30.5, '2', NaN]) {
     assert.equal(spellAreaGeometry({ ...circle, cells }, landscape), null);
   }
-  for (const direction of [undefined, -45, 23, 360, '90']) {
+  for (const direction of [undefined, -45, 23.1, 360, '90']) {
     assert.equal(spellAreaGeometry({ ...circle, shape: 'cone', direction }, landscape), null);
   }
 });

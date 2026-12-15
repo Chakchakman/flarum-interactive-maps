@@ -15,6 +15,16 @@ Status: working plan, agreed 2026-10-20. Versions are milestones, not release da
 
 Player moves can be immediate or moderator-approved per map. Mobile board navigation supports pan and pinch in gesture mode. The provisional presence indicator remains a follow-up. The owner will review the integrated build before publishing v1.0.0. [Version history](CHANGELOG.md)
 
+### Editor follow-up for owner review · 2026-12-15
+
+Readers can combine up to 16 spell figures in a private preview. Map editors can publish that preview, edit saved groups and draw freehand layers with undo, redo and a stroke eraser. The same map shares published art across its posts. No additional migration is required. Manual acceptance is pending.
+
+The catalog now opens one creation dialog from the header and a single plus centered below the newest card at the end of the list. Each card has a separate delete control with confirmation.
+
+The editor uses separate dialogs for background replacement and token creation. The token form follows the map creation layout and includes optional owner selection. Marker size and position are editable. Fog guidance reflects the availability of an uploaded background. The upload dialogs accept pasted images directly and leave ordinary text paste intact. These changes use the existing scene data.
+
+The test branch after RC1 adds drag selection for fog and overlays, direct editing of names, and shared 90° rotation with automatic fit. The [acceptance checklist](docs/QA-v1.0.md) covers these separately from the original RC1.
+
 ## Release preparation snapshot — 2026-12-04
 
 The owner passed the supplied Alpha.7 picker/composer/owner-search, presentation and player-permission checks on code `28bff5e`. Grid schema upgrade completed after a fresh backup. Automatic baseline: 43 JS tests, 14 browser scenarios and PHP/CI checks on `ca60b9e`; explicit GM grants, core private/hidden scopes, custom extension scopers and multiple embeds passed automatically. This is lab acceptance of the named scenarios, not release/merge authorization.

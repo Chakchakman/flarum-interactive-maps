@@ -1,3 +1,4 @@
+import { dragToken, pointStyle } from '../mapOrientation.mjs';
 import { reconcileTokens } from '../reconcileTokens.mjs';
 import { terminalMoveError } from '../tokenMoveConflict.mjs';
 import Component from 'flarum/common/Component';
@@ -157,6 +158,9 @@ export default class EmbeddedPostMap extends Component {
       const canReview = snapshot.canReviewMoves === true;
       const requests = snapshot.moveRequests ?? [];
       const scene = snapshot.scene ?? [];
+      const rotation = snapshot.rotation ?? 0;
+      const gridSize = snapshot.gridSize ?? this.map.gridSize;
+      const gridEnabled = snapshot.gridEnabled ?? this.map.gridEnabled;
       const background = snapshot.backgroundUrl ?? this.map.backgroundUrl;
       const canAssign = this.session.canAssign && canManage;
       const session = {
@@ -171,10 +175,14 @@ export default class EmbeddedPostMap extends Component {
         || JSON.stringify(this.moveRequests) !== JSON.stringify(requests)
         || JSON.stringify(this.session) !== JSON.stringify(session)
         || JSON.stringify(this.map.scene) !== JSON.stringify(scene)
-        || this.map.backgroundUrl !== background;
+        || this.map.gridSize !== gridSize || this.map.gridEnabled !== gridEnabled
+        || this.map.rotation !== rotation || this.map.backgroundUrl !== background;
       this.map.tokens = tokens;
       this.map.backgroundUrl = background;
       this.map.scene = scene;
+      this.map.rotation = rotation;
+      this.map.gridSize = gridSize;
+      this.map.gridEnabled = gridEnabled;
       this.loadImage(background);
       this.map.requiresMoveApproval = requiresApproval;
       this.moveRequests = requests;
@@ -295,6 +303,7 @@ export default class EmbeddedPostMap extends Component {
     const rect = event.currentTarget.closest('.ChakMap-canvas')?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return;
     this.dragging = {
+      angle: this.map.rotation,
       token,
       pointerId: event.pointerId,
       element: event.currentTarget,
@@ -314,11 +323,7 @@ export default class EmbeddedPostMap extends Component {
 
   moveDrag(event) {
     if (!this.dragging || event.pointerId !== this.dragging.pointerId) return;
-    const { token, element, rect } = this.dragging;
-    token.x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    token.y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
+    dragToken(this.dragging, event);
   }
 
   endDrag(event, cancelled) {
@@ -354,8 +359,7 @@ export default class EmbeddedPostMap extends Component {
         { x: origX, y: origY, moveVersion }
       );
     }
-    element.style.left = `${token.x * 100}%`;
-    element.style.top = `${token.y * 100}%`;
+    Object.assign(element.style, pointStyle(token, this.map.rotation));
     this.requestRedraw();
   }
 
@@ -388,6 +392,27 @@ export default class EmbeddedPostMap extends Component {
       postMapSync().wake();
       this.requestRedraw();
     }
+  }
+
+  async saveSpell(layer) {
+    const map = this.map;
+    const url = endpoint(`chak-maps/${map.id}`);
+    // A session GM can review moves, but only global map editors have this
+    // management endpoint. Read the current version before appending a layer.
+    const latest = normalizeMapResponse(await app.request({ url, method: 'GET', errorHandler: () => {} }));
+    if (this.removed || this.map !== map || latest.rotation !== map.rotation || latest.gridSize !== map.gridSize
+        || (latest.backgroundUrl !== map.backgroundUrl && !map.backgroundUrl.startsWith(latest.backgroundUrl + '?postId='))) {
+      throw new Error('Карта изменилась. Обновите карту и проверьте расположение фигур.');
+    }
+    if (latest.scene.length >= 60) throw new Error('На карте уже 60 слоёв.');
+    const result = await app.request({
+      method: 'PATCH', url, errorHandler: () => {},
+      body: resourceBody('chak-maps', { scene: [...latest.scene, layer], sceneVersion: latest.sceneVersion }),
+    });
+    if (this.map !== map || this.removed || !this.serverCanManage) return;
+    this.syncEpoch++;
+    this.map.scene = normalizeMapResponse(result).scene;
+    this.requestRedraw();
   }
 
   movePanel(pending, preview) {
@@ -465,6 +490,8 @@ export default class EmbeddedPostMap extends Component {
               movePreview={preview}
               metrics={gridMetrics(map.gridSize, map.gridOffsetX, map.gridOffsetY, this.imageDimensions)}
               mapTools={this.imageStatus === 'ready'}
+              onSaveSpell={app.forum.attribute('canManageChakMaps') === true && this.serverCanManage
+                ? layer => this.saveSpell(layer) : null}
               invalidateParent={() => this.attrs.invalidateParent?.()}
               canMoveToken={(token) => this.canMoveToken(token)}
               onTokenPointerDown={(event, token) => this.beginDrag(event, token)} />

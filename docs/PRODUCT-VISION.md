@@ -102,12 +102,26 @@ Map managers may select a background image from their device as an alternative t
 
 Map managers may upload a PNG/JPEG while creating a token or explicitly replace an existing token image with save/cancel. Preserve token ownership, coordinates and movement precondition; ordinary players do not gain image-edit rights. Reduce token uploads to at most 512 px per side without stretching or upscaling. Keep existing URL images working. Uploaded token images use the same private storage/content/resource checks as backgrounds; image reads require management permission or an authenticated viewer of a visible post carrying the token's map.
 
-Both maps and tokens support device selection, an explicit clipboard-read button and image paste into a dedicated field. Never read the clipboard on load or intercept ordinary composer text paste. Clipboard permission/security-context failures must offer Ctrl+V or file selection without losing a selected file. No new schema or dependency is needed for token images/clipboard; the separate presentation migration still requires approval.
+Both maps and tokens support device selection, one explicit clipboard button with a Ctrl+V hint and direct image paste while the upload dialog has focus. Let link and name fields handle pasted text. Never read the clipboard on load or intercept ordinary composer text paste. Clipboard permission/security-context failures must offer Ctrl+V or file selection without losing a selected file. No new schema or dependency is needed for token images/clipboard; the separate presentation migration still requires approval.
 
 ## v0.4 — spell-area preview
 
-On an attached map with a loaded background and visible grid, any authorized reader can preview a circle, square or 90° cone. Sizes use the map grid. The number of cells represents the circle radius, square side or cone length. The cone turns in 45° increments. Users place the shape with a click or tap and can move it by a cell with the arrow keys while the map is focused. The preview belongs to one map viewer and follows the map's zoom. Closing the tool clears the preview and restores normal pan and token controls. Preview state lives in the browser.
+On any loaded, gridded post map an authorized reader can privately place, drag, recolor, resize and rotate up to 16 figures. Circles use radius, squares use side length, lines and rectangles have independent length and width, and cones support length, direction and aperture. Lengths are in half-cell steps. The focused board supports arrow keys. Closing the tool discards personal state. A global map editor may explicitly publish the group from the post after naming and confirming it.
+
+### Saved spell and pencil layers · 2026-12-15
+
+Map editors use the layer list to create, edit, hide, reorder or remove groups of spell figures and freehand drawings. Pencil drafts support mouse, touch and stylus, selectable stroke color and width, whole-stroke erasing, undo, redo and clearing. Published art uses the unrotated image coordinates and follows zoom and rotation. Readers see saved, visible layers wherever that map is attached. The server filters fog-covered strokes and figures from both post reads and synchronization. The pencil is only in the map editor. Assigning a session GM or a move reviewer does not grant map editing permission.
 
 ## v0.4 — distance ruler
 
 Readers of an attached map with a visible grid can place two points with a click, a tap or the keyboard. The ruler displays straight-line distance in grid cells, with up to two decimals. It measures geometric distance and applies the same scale horizontally, vertically and on a diagonal. A third point starts a fresh measurement. The line stays aligned with the map when the reader zooms. Ruler and spell preview share the board and only one is active at a time. The ruler belongs to the reader's current view.
+
+### Scene editing and orientation · 2026-12-15
+
+In the staff editor, directly draw rectangles for layers and fog. Keep two-corner and percentage entry, and allow renaming from the canvas and item list. Only saving publishes the draft. A 90° turn fits the board and changes the shared map orientation. Image-space coordinates remain authoritative for tokens, fog masks, labels, grid alignment and movement requests. Post labels remain upright. Full layer editing stays on the staff page. Editors can publish spell previews from a post.
+
+Keep the sidebar compact. Open background sources from one button and the creation form from the token list. Use the same name, image and action layout for both creation dialogs, with an optional owner field before the token actions. The uploaded map itself supplies the fog mask. Show the upload guidance only when the server lacks the private background. Staff can drag a label to move its marker, click to edit its name and change its size in the layer editor. Players see the published label at its saved size.
+
+### Map catalog · 2026-12-15
+
+Staff can open a blank creation dialog from the catalog header or the single plus centered below the newest card. The catalog displays the supplied cards in creation order, oldest first. The picker retains its own ordering. Both actions create an independent map. The card opens the editor. A separate trash button inside the card asks for confirmation with the map name and ID and keeps the user in the catalog.

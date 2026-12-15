@@ -8,6 +8,7 @@ use ChakChakman\InteractiveMaps\Access\MapSessionAccess;
 use ChakChakman\InteractiveMaps\Models\Map;
 use ChakChakman\InteractiveMaps\Models\MapEmbed;
 use ChakChakman\InteractiveMaps\Models\MapScene;
+use ChakChakman\InteractiveMaps\Images\MapBackgrounds;
 use ChakChakman\InteractiveMaps\Models\Token;
 use ChakChakman\InteractiveMaps\Models\TokenMoveRequest;
 use ChakChakman\InteractiveMaps\Models\TokenMoveVersion;
@@ -72,17 +73,25 @@ abstract class ApiController
         ];
     }
 
-    protected function boardData(MapEmbed $embed, bool $canManage, array $fog): array
+    protected function boardData(MapEmbed $embed, bool $canManage, array $fog, MapBackgrounds $backgrounds): array
     {
         $map = $embed->map;
         $background = $map->background_url;
+        $size = null;
         if ($fog) {
+            if (!$canManage && array_intersect(['drawing', 'spell'], array_column($map->scene ?? [], 'kind'))) {
+                $path = $backgrounds->localPath((int) $map->id, $background);
+                $size = $path ? (@getimagesize($path) ?: null) : null;
+            }
             // Including the scope and version keeps browser image caches from
             // reusing a previous role's rendition or a previous fog revision.
             $background .= '?postId='.$embed->post_id.'&scene='.MapScene::fogVersion($fog).($canManage ? '&staff=1' : '');
         }
         return [
-            'scene' => $canManage ? ($map->scene ?? []) : MapScene::publicItems($map, $fog),
+            'rotation' => (int) ($map->rotation ?? 0),
+            'gridSize' => (int) $map->grid_size,
+            'gridEnabled' => (bool) $map->grid_enabled,
+            'scene' => $canManage ? ($map->scene ?? []) : MapScene::publicItems($map, $fog, $size),
             'backgroundUrl' => $background,
         ];
     }
@@ -176,6 +185,7 @@ abstract class ApiController
             'gridEnabled' => (bool) $map->grid_enabled,
             'snapToGrid' => (bool) $map->snap_to_grid,
             'requiresMoveApproval' => (bool) $map->requires_move_approval,
+            'rotation' => (int) ($map->rotation ?? 0),
             'scene' => $map->scene ?? [],
             'sceneVersion' => MapScene::version($map),
         ];
