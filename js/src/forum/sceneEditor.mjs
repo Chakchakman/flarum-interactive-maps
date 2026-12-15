@@ -1,3 +1,5 @@
+import { newFigure, SpellDraft } from './spellArea.mjs';
+import { Pencil } from './pencil.mjs';
 import { apiErrorMessage } from './apiResponse.mjs';
 import { isMapRatio } from './mapViewport.mjs';
 import { displayPoint, imagePoint } from './mapOrientation.mjs';
@@ -14,6 +16,8 @@ export function sceneBounds(a, b) {
 }
 
 export function validPosition(item) {
+  if (item.kind === 'drawing') return item.strokes.length > 0;
+  if (item.kind === 'spell') return item.figures.length > 0;
   return isMapRatio(item.x) && isMapRatio(item.y) && (item.kind === 'marker' ||
     (isMapRatio(item.right) && isMapRatio(item.bottom) && item.right > item.x && item.bottom > item.y));
 }
@@ -33,16 +37,29 @@ export class SceneEditor {
     this.index = index;
     this.version = map.sceneVersion;
     this.items = (map.scene ?? []).slice();
-    this.draft = index === null
-      ? { kind, label: '', visible: true, x: 0.2, y: 0.2, color: kind === 'fog' ? '#1d2434' : '#b04ce0',
-        ...(kind === 'marker' ? {} : { right: 0.4, bottom: 0.4 }) }
-      : { ...this.items[index] };
     this.error = '';
-    if (index === null) this.beginPlacement();
+    if (index !== null) {
+      this.draft = { ...this.items[index] };
+    } else if (kind === 'spell') {
+      this.draft = { kind, label: 'Заклинание', visible: true, figures: [newFigure(undefined, 0, map.rotation ?? 0)] };
+    } else if (kind === 'drawing') {
+      this.draft = { kind, label: 'Рисунок', visible: true, strokes: [] };
+    } else {
+      this.draft = { kind, label: '', visible: true, x: 0.2, y: 0.2, color: kind === 'fog' ? '#1d2434' : '#b04ce0',
+        ...(kind === 'marker' ? {} : { right: 0.4, bottom: 0.4 }) };
+      this.beginPlacement();
+    }
+    if (this.draft.kind === 'spell') {
+      this.draft.figures = this.draft.figures.map(f => ({ ...f, anchor: { ...f.anchor } }));
+      this.spell = new SpellDraft(this.draft.figures);
+    } else if (this.draft.kind === 'drawing') {
+      this.pencil = new Pencil(this.draft);
+    }
   }
 
   cancel() {
     this.markerDrag = null;
+    this.spell = this.pencil = null;
     this.draft = this.placement = this.naming = this.items = null;
     this.error = '';
   }
@@ -139,9 +156,9 @@ export class SceneEditor {
 
   submit(event) {
     event.preventDefault();
-    if (this.saving || this.placement) return;
+    if (this.saving || this.placement || this.spell?.drag || this.pencil?.drag) return;
     if (!validPosition(this.draft)) {
-      this.error = 'Проверьте координаты области.';
+      this.error = this.pencil ? 'Нарисуйте хотя бы один штрих.' : this.spell ? 'Добавьте фигуру.' : 'Проверьте координаты области.';
       return;
     }
     const label = this.draft.label.trim();

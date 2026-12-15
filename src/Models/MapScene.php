@@ -10,12 +10,19 @@ final class MapScene
         if (!is_array($items) || !array_is_list($items) || count($items) > 60) return null;
         $output = [];
         foreach ($items as $item) {
-            if (!is_array($item) || !in_array($item['kind'] ?? null, ['marker', 'overlay', 'fog'], true)
+            if (!is_array($item) || !in_array($item['kind'] ?? null, ['marker', 'overlay', 'fog', 'spell', 'drawing'], true)
                 || !is_string($item['label'] ?? null) || mb_strlen(trim($item['label'])) > 60
                 || !is_bool($item['visible'] ?? null)) return null;
             $kind = $item['kind'];
             $label = trim($item['label']);
             if ($kind !== 'fog' && $label === '') return null;
+            if ($kind === 'spell' || $kind === 'drawing') {
+                $key = $kind === 'spell' ? 'figures' : 'strokes';
+                $parts = $kind === 'spell' ? MapArt::figures($item[$key] ?? null) : MapArt::strokes($item[$key] ?? null);
+                if ($parts === null) return null;
+                $output[] = ['kind' => $kind, 'label' => $label, 'visible' => $item['visible'], $key => $parts];
+                continue;
+            }
             $coordinates = [];
             foreach ($kind === 'marker' ? ['x', 'y'] : ['x', 'y', 'right', 'bottom'] as $name) {
                 $value = $item[$name] ?? null;
@@ -33,7 +40,9 @@ final class MapScene
             $output[] = ['kind' => $kind, 'label' => $label, 'visible' => $item['visible'], ...$coordinates,
                 'color' => $kind === 'fog' ? '#1d2434' : strtolower($color)];
         }
-        return $output;
+        // The existing scene column is TEXT, including escaped Unicode in the Eloquent cast.
+        $json = json_encode($output);
+        return $json !== false && strlen($json) <= 65535 ? $output : null;
     }
 
     public static function version(Map $map): string
@@ -66,16 +75,24 @@ final class MapScene
         return false;
     }
 
-    public static function publicItems(Map $map, array $fog): array
+    public static function publicItems(Map $map, array $fog, ?array $imageSize): array
     {
-        return array_values(array_filter($map->scene ?? [], function ($item) use ($fog) {
-            if (!$item['visible'] || $item['kind'] === 'fog') return false;
+        $items = [];
+        foreach ($map->scene ?? [] as $item) {
+            if (!$item['visible'] || $item['kind'] === 'fog') continue;
+            if ($fog && in_array($item['kind'], ['spell', 'drawing'], true)) {
+                if ($imageSize && ($part = MapArt::outsideFog($item, $fog, $imageSize, (int) $map->grid_size))) {
+                    $items[] = $part;
+                }
+                continue;
+            }
             foreach ($fog as $region) {
                 if ($item['kind'] === 'marker' ? self::contains($region, $item['x'], $item['y'])
                     : ($item['x'] < $region['right'] && $item['right'] > $region['x']
-                        && $item['y'] < $region['bottom'] && $item['bottom'] > $region['y'])) return false;
+                        && $item['y'] < $region['bottom'] && $item['bottom'] > $region['y'])) continue 2;
             }
-            return true;
-        }));
+            $items[] = $item;
+        }
+        return $items;
     }
 }

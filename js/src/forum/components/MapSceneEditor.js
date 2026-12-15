@@ -1,7 +1,7 @@
 import Component from 'flarum/common/Component';
 import { MARKER_SIZE } from '../sceneEditor.mjs';
 
-const KINDS = { marker: 'Метка', overlay: 'Слой', fog: 'Область тумана' };
+const KINDS = { marker: 'Метка', overlay: 'Слой', fog: 'Область тумана', spell: 'Заклинание', drawing: 'Рисунок' };
 const COORDINATES = { x: 'Слева, %', y: 'Сверху, %', right: 'Справа, %', bottom: 'Снизу, %' };
 const percent = value => String(Math.round(value * 100000) / 1000);
 
@@ -9,7 +9,8 @@ export default class MapSceneEditor extends Component {
   view() {
     const { map, editor } = this.attrs;
     const items = map.scene ?? [];
-    const { draft, saving, placement } = editor;
+    const { draft, saving, placement, spell, pencil } = editor;
+    const art = spell ?? pencil;
     const reorder = (index, step) => {
       const next = items.slice();
       const other = index + step;
@@ -23,6 +24,10 @@ export default class MapSceneEditor extends Component {
           <button type="button" className="Button Button--small" disabled={saving || items.length >= 60} onclick={() => editor.edit(map, null, 'marker')}>Добавить метку</button>
           <button type="button" className="Button Button--small" disabled={saving || items.length >= 60} onclick={() => editor.edit(map, null, 'overlay')}>Добавить слой</button>
           <button type="button" className="Button Button--small" disabled={saving || items.length >= 60} onclick={() => editor.edit(map, null, 'fog')}>Добавить туман</button>
+          <button type="button" className="Button Button--small" disabled={saving || items.length >= 60}
+            onclick={() => editor.edit(map, null, 'spell')}>Область заклинания</button>
+          <button type="button" className="Button Button--small" disabled={saving || items.length >= 60}
+            onclick={() => editor.edit(map, null, 'drawing')}><i className="fas fa-pencil-alt" aria-hidden="true" /> Карандаш</button>
         </div>
         {items.length > 0 && <ul className="ChakScene-list">
           {items.map((item, index) => <li>
@@ -45,7 +50,7 @@ export default class MapSceneEditor extends Component {
             oncreate={({ dom }) => { if (this.focusName) { this.focusName = false; dom.focus(); dom.select(); } }}
             oninput={event => { draft.label = event.target.value; }} />
         </label>
-        {draft.kind !== 'fog' && <label>Цвет
+        {!art && draft.kind !== 'fog' && <label>Цвет
           <input type="color" value={draft.color} disabled={saving} onchange={event => { draft.color = event.target.value; }} />
         </label>}
         {draft.kind === 'marker' && <label>Размер метки · {draft.size ?? MARKER_SIZE} px
@@ -55,25 +60,33 @@ export default class MapSceneEditor extends Component {
         <label><input type="checkbox" checked={draft.visible} disabled={saving} onchange={event => { draft.visible = event.target.checked; }} />
           {draft.kind === 'fog' ? 'Закрыть область туманом' : 'Показывать участникам'}
         </label>
-        <div className="ChakScene-coordinates">
-          {Object.entries(COORDINATES).filter(([axis]) => axis in draft).map(([axis, label]) => <label>{label}
-            <input className="FormControl" type="number" min="0" max="100" step="any" required disabled={saving}
-              value={Number.isFinite(draft[axis]) ? percent(draft[axis]) : ''}
-              oninput={event => { editor.placement = null; draft[axis] = event.target.valueAsNumber / 100; }} />
-          </label>)}
-        </div>
-        <button type="button" className="Button" aria-pressed={String(!!placement)}
-          disabled={saving} onclick={() => { if (placement) editor.placement = null; else editor.beginPlacement(); }}>
-          {placement ? 'Отменить выбор точки' : 'Указать на карте'}</button>
-        <p className="ChakMaps-muted" role="status">{placement
-          ? placement.first ? 'Выберите второй угол' : draft.kind === 'marker' ? 'Выберите точку на карте' : 'Протяните рамку на карте или укажите два угла.'
-          : draft.kind === 'marker' ? 'Перетащите метку или нажмите на неё, чтобы изменить название.'
-          : 'Нажмите на подпись на карте, чтобы изменить название.'}</p>
-        {draft.kind === 'fog' && <p className="ChakMaps-muted">{map.supportsFog === false
-          ? 'Для защиты скрытых мест сохраните саму карту на форуме через «Загрузить новый фон». Отдельная картинка тумана не нужна.'
-          : 'Игроки увидят закрытую область. Название тумана видно только ведущему.'}</p>}
+        {art && <p className="ChakMaps-muted" role="status">
+          {spell ? 'Фигур в слое · ' + spell.figures.length : 'Штрихов в слое · ' + draft.strokes.length}.
+          {' '}Инструменты под картой. {draft.visible
+            ? 'После сохранения слой появится во всех сообщениях с этой картой.'
+            : 'После сохранения слой будет скрыт от игроков.'}
+        </p>}
+        {!art && <>
+          <div className="ChakScene-coordinates">
+            {Object.entries(COORDINATES).filter(([axis]) => axis in draft).map(([axis, label]) => <label>{label}
+              <input className="FormControl" type="number" min="0" max="100" step="any" required disabled={saving}
+                value={Number.isFinite(draft[axis]) ? percent(draft[axis]) : ''}
+                oninput={event => { editor.placement = null; draft[axis] = event.target.valueAsNumber / 100; }} />
+            </label>)}
+          </div>
+          <button type="button" className="Button" aria-pressed={String(!!placement)}
+            disabled={saving} onclick={() => { if (placement) editor.placement = null; else editor.beginPlacement(); }}>
+            {placement ? 'Отменить выбор точки' : 'Указать на карте'}</button>
+          <p className="ChakMaps-muted" role="status">{placement
+            ? placement.first ? 'Выберите второй угол' : draft.kind === 'marker' ? 'Выберите точку на карте' : 'Протяните рамку на карте или укажите два угла.'
+            : draft.kind === 'marker' ? 'Перетащите метку или нажмите на неё, чтобы изменить название.'
+            : 'Нажмите на подпись на карте, чтобы изменить название.'}</p>
+          {draft.kind === 'fog' && <p className="ChakMaps-muted">{map.supportsFog === false
+            ? 'Для защиты скрытых мест сохраните саму карту на форуме через «Загрузить новый фон». Отдельная картинка тумана не нужна.'
+            : 'Игроки увидят закрытую область. Название тумана видно только ведущему.'}</p>}
+        </>}
         <div className="ChakScene-actions">
-          <button type="submit" className="Button Button--primary" disabled={saving || !!placement}>Сохранить слой</button>
+          <button type="submit" className="Button Button--primary" disabled={saving || !!placement || !!art?.drag}>Сохранить слой</button>
           <button type="button" className="Button" disabled={saving} onclick={() => editor.cancel()}>Отмена</button>
           {editor.index !== null && <button type="button" className="Button" disabled={saving}
             onclick={() => {

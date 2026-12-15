@@ -173,7 +173,7 @@
   outline-offset: -3px;
 }
 .ChakMap-viewport.is-placing-tool .ChakMap-token.is-mine { pointer-events: none; }
-.ChakMap-spellArea, .ChakMap-ruler {
+.ChakMap-ruler {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -181,11 +181,89 @@
   pointer-events: none;
   z-index: 2;
 }
-.ChakMap-spellArea > * {
-  fill: rgba(111, 218, 255, .35);
-  stroke: #e3faff;
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
+.ChakArt-layer, .ChakArt-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ChakArt-layer {
+  overflow: hidden;
+  pointer-events: none;
+  &.is-off { opacity: .45; }
+}
+.ChakArt-spells > * { stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ChakArt-surface {
+  touch-action: none;
+  z-index: 7;
+  cursor: crosshair;
+  .ChakArt-spells > * {
+    pointer-events: visiblePainted;
+    cursor: move;
+    &.is-selected { stroke: #fff; stroke-dasharray: 6 3; }
+  }
+  &.is-erasing path { pointer-events: stroke; cursor: pointer; }
+  &.is-erasing path:hover { stroke: #ff4766; }
+}
+.ChakArt-anchor, .ChakArt-resize {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  cursor: move;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  &::after {
+    content: '';
+    width: 10px;
+    height: 10px;
+    background: #193952;
+    border: 2px solid white;
+    box-shadow: 0 1px 4px #111a;
+    border-radius: 50%;
+  }
+}
+.ChakArt-resize {
+  cursor: nwse-resize;
+  &::after {
+    width: 13px;
+    height: 13px;
+    border-radius: 2px;
+    background: #3074ac;
+    transform: rotate(45deg);
+  }
+}
+.ChakArt-tools {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  margin: 8px 0;
+  border-radius: 10px;
+  border: 1px solid rgba(128,128,128,.22);
+  background: var(--body-bg);
+  button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--primary-color, #3074ac); }
+  .ChakMaps-muted { margin: 0; }
+}
+.ChakArt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  min-width: 0;
+  max-width: 100%;
+  gap: 8px 12px;
+  label { display: grid; min-width: 0; gap: 3px; margin: 0; font-size: 12px; font-weight: 600; }
+  small { align-self: center; }
+  select.FormControl { appearance: auto; width: auto; max-width: 100%; padding: 5px 6px; height: 34px; }
+  .ChakArt-slider { width: 126px; max-width: 100%; }
+  @media (max-width: 480px) {
+    gap: 8px;
+    .ChakArt-slider { flex: 1 1 102px; }
+    .Button, .FormControl { font-size: 12px; }
+    .Button { padding-inline: 9px; }
+  }
+  input[type=range] { height: 34px; width: 100%; margin: 0; accent-color: var(--primary-color, #3074ac); }
+  input[type=color] { width: 48px; height: 34px; border: 0; border-radius: 5px; padding: 3px; cursor: pointer; background: var(--control-bg); }
 }
 .ChakMap-ruler { z-index: 4; }
 .ChakMap-ruler line, .ChakMap-ruler circle {

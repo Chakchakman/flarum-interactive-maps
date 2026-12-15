@@ -76,7 +76,7 @@ try {
             'owner_user_id' => $userId, 'x' => 0.25, 'y' => 0.75,
         ]);
     }
-    $sync = fn ($postIds) => (new SyncPostMapsController)->handle(RequestUtil::withActor(
+    $sync = fn ($postIds) => $container->make(SyncPostMapsController::class)->handle(RequestUtil::withActor(
         (new ServerRequest)->withQueryParams(['postIds' => implode(',', $postIds)]), $actor
     ));
     $sync([$postId]); // Warm actor permission/group caches equally for both measurements.

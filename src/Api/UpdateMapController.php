@@ -74,7 +74,7 @@ class UpdateMapController extends ApiController implements RequestHandlerInterfa
         }
         if (array_key_exists('scene', $data)) {
             $scene = MapScene::normalize($data['scene']);
-            if ($scene === null) return $this->error('Проверьте название, цвет, размер метки и координаты слоёв');
+            if ($scene === null) return $this->error('Проверьте название, цвет, размеры и координаты слоёв. Если рисунок большой, сократите число штрихов.');
             if (!is_string($data['sceneVersion'] ?? null) || !hash_equals(MapScene::version($map), $data['sceneVersion'])) {
                 return $this->error('Слои изменились. Обновите карту перед повторным сохранением.', 409);
             }

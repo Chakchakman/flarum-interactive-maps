@@ -168,6 +168,7 @@ export default class MapPage extends Page {
 
   hasPendingLocalChanges() {
     return this.uploadingBackground || this.rotating || this.changingMoveMode || this.sceneEditor.saving
+      || !!this.sceneEditor.spell?.drag || !!this.sceneEditor.pencil?.drag
       || !!this.sceneEditor.markerDrag || !!this.sceneEditor.placement?.drag || !!this.dragging
       || this.moves.hasPending() || this.gridUpdates.hasPending();
   }
@@ -467,7 +468,7 @@ export default class MapPage extends Page {
           </div>
           <div className="ChakMap-sidebar">
             {this.canManage && <Button className="Button Button--block ChakMap-backgroundButton" icon="fas fa-image"
-              aria-haspopup="dialog" disabled={this.uploadingBackground}
+              aria-haspopup="dialog" disabled={this.uploadingBackground || !!this.sceneEditor.spell || !!this.sceneEditor.pencil}
               onclick={() => app.modal.show(MapImageModal, { mode: 'background', onSave: file => this.uploadBackground(file) })}>
               Загрузить новый фон
             </Button>}

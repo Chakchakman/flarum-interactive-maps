@@ -6,6 +6,7 @@ use ChakChakman\InteractiveMaps\Access\MapPermissions;
 use ChakChakman\InteractiveMaps\Access\MapSessionAccess;
 use ChakChakman\InteractiveMaps\Models\MapEmbed;
 use ChakChakman\InteractiveMaps\Models\MapScene;
+use ChakChakman\InteractiveMaps\Images\MapBackgrounds;
 use Flarum\Http\RequestUtil;
 use Flarum\Post\Post;
 use Flarum\Post\CommentPost;
@@ -16,6 +17,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 /** Read-only, bounded snapshots for visible post boards; never accepts map IDs. */
 class SyncPostMapsController extends ApiController implements RequestHandlerInterface
 {
+    public function __construct(private MapBackgrounds $backgrounds) {}
+
     public function handle(Request $request): Response
     {
         $actor = RequestUtil::getActor($request);
@@ -68,7 +71,7 @@ class SyncPostMapsController extends ApiController implements RequestHandlerInte
                     'canReviewMoves' => $globalReview || $isGm,
                     'session' => $this->sessionData($embed, $actor),
                     'tokens' => $serialized,
-                ] + $this->boardData($embed, $canManage, $fog);
+                ] + $this->boardData($embed, $canManage, $fog, $this->backgrounds);
                 if ($map->requires_move_approval) {
                     $attributes['moveRequests'] = $this->visibleMoveRequests($requests->get($embed->id, collect()), $tokens);
                 }

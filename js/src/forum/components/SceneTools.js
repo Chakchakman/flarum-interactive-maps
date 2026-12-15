@@ -1,3 +1,4 @@
+import { artLayer } from './MapArt';
 import { displayRect, imagePoint } from '../mapOrientation.mjs';
 import { MARKER_SIZE, sceneBounds, validPosition } from '../sceneEditor.mjs';
 
@@ -47,11 +48,14 @@ function marker(map, editor, item, index, isDraft = false) {
   </span>;
 }
 
-export function sceneItems(map, editor) {
+export function sceneItems(map, editor, metrics) {
   const { draft, index } = editor ?? {};
   const items = draft ? editor.items : map.scene ?? [];
   return <div className="ChakScene-overlay">
     {items.map((item, i) => {
+      if (item.kind === 'drawing' || item.kind === 'spell') {
+        return i === index && draft ? null : artLayer(item, metrics, map.rotation ?? 0);
+      }
       if (i === index && draft && !editor.placement && validPosition(draft)) return null;
       if (item.kind === 'marker') return marker(map, editor, item, i);
       const label = item.label || prompt(item);
@@ -120,7 +124,7 @@ export function placementSurface(editor, angle) {
 
 export function sceneDraft(editor, map) {
   const draft = editor.draft;
-  if (!draft || editor.placement || !validPosition(draft)) return null;
+  if (!draft || editor.pencil || editor.spell || editor.placement || !validPosition(draft)) return null;
   if (draft.kind === 'marker') return marker(map, editor, draft, editor.index, true);
   return <div className={'ChakScene-item ChakScene-item--' + draft.kind + ' ChakScene-draft'}
     style={position(draft, map.rotation)} />;
@@ -129,7 +133,7 @@ export function sceneDraft(editor, map) {
 // Keep the name field inside the viewport, even for a tiny or clipped region.
 export function draftCaption(editor, map, layout, viewportWidth, viewportHeight) {
   const { draft, naming, saving } = editor;
-  if (!draft || editor.placement || !validPosition(draft) || !layout.ready) return null;
+  if (!draft || editor.pencil || editor.spell || editor.placement || !validPosition(draft) || !layout.ready) return null;
   if (draft.kind === 'marker' && !naming) return null;
   const box = displayRect(draft, map.rotation);
   const x = layout.left + box.x * layout.width;

@@ -17,6 +17,8 @@ Player moves can be immediate or moderator-approved per map. Mobile board naviga
 
 ### Editor follow-up for owner review · 2026-12-15
 
+Readers can combine up to 16 spell figures in a private preview. Map editors can publish that preview, edit saved groups and draw freehand layers with undo, redo and a stroke eraser. The same map shares published art across its posts. No additional migration is required. Manual acceptance is pending.
+
 The catalog now opens one creation dialog from the header and a single plus centered below the newest card at the end of the list. Each card has a separate delete control with confirmation.
 
 The editor uses separate dialogs for background replacement and token creation. The token form follows the map creation layout and includes optional owner selection. Marker size and position are editable. Fog guidance reflects the availability of an uploaded background. The upload dialogs accept pasted images directly and leave ordinary text paste intact. These changes use the existing scene data.
